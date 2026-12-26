@@ -44,7 +44,8 @@ services:
     environment:
       - NODE_ENV=development
       - PORT=3000
-      - DATABASE_URL=postgresql://admin:password@postgres:5432/quizpit_db
+      - DATABASE_URL=postgresql://admin:password@postgres:5432/quizpit_db?schema=public
+      - GAME_ENGINE_URL=http://game-engine:3002/api
     depends_on:
       postgres:
         condition: service_healthy
@@ -55,15 +56,19 @@ services:
       dockerfile: apps/game-engine/Dockerfile
     container_name: quizpit-game-engine
     ports:
-      - "3001:3001"
+      - "3002:3002"
     environment:
       - NODE_ENV=development
-      - PORT=3001
+      - PORT=3002
+      - API_CORE_URL=http://api-core:3000/api
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      - REDIS_URL=redis://redis:6379
     depends_on:
       redis:
         condition: service_healthy
+      api-core:
+        condition: service_started
 
   # ----------------------------------------------------
   # FRONTEND CLIENTS
