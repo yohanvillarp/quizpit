@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { QuizController } from './infrastructure/adapters/in/web/quiz.controller';
 import { CreateQuizService } from './application/services/create-quiz.service';
-import { PrismaQuizRepository } from './infrastructure/adapters/out/persistence/prisma-quiz.repository';
-import { QUIZ_REPOSITORY } from './domain/ports/out/quiz.repository';
-import { PrismaService } from '../infrastructure/database/prisma.service';
-
+import { CategoryService } from './application/services/category.service';
 import { GenerateQuizFromPdfService } from './application/services/generate-quiz-from-pdf.service';
+import { PrismaQuizRepository } from './infrastructure/adapters/out/persistence/prisma-quiz.repository';
+import { PrismaCategoryRepository } from './infrastructure/adapters/out/persistence/prisma-category.repository';
+import { QUIZ_REPOSITORY } from './domain/ports/out/quiz.repository';
+import { CATEGORY_REPOSITORY } from './domain/ports/out/category.repository';
 import { GeminiQuizGeneratorAdapter } from './infrastructure/adapters/out/ai/gemini-quiz-generator.adapter';
 import { AI_QUIZ_GENERATOR_PORT } from './domain/ports/out/ai-quiz-generator.port';
 import { TextOptimizerService } from './domain/services/text-optimizer.service';
@@ -16,14 +17,18 @@ import { HttpGameEngineAdapter } from './infrastructure/adapters/out/game-engine
 @Module({
   controllers: [QuizController],
   providers: [
-    PrismaService, // Usualmente estaría en un DatabaseModule compartido
     CreateQuizService,
+    CategoryService,
     GenerateQuizFromPdfService,
     TextOptimizerService,
     ContentModeratorService,
     {
       provide: QUIZ_REPOSITORY,
-      useClass: PrismaQuizRepository, // Inyección de Dependencias Hexagonal
+      useClass: PrismaQuizRepository,
+    },
+    {
+      provide: CATEGORY_REPOSITORY,
+      useClass: PrismaCategoryRepository,
     },
     {
       provide: AI_QUIZ_GENERATOR_PORT,
@@ -36,4 +41,3 @@ import { HttpGameEngineAdapter } from './infrastructure/adapters/out/game-engine
   ],
 })
 export class QuizModule {}
-

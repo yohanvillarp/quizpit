@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { QuizModule } from './quiz/quiz.module';
 import { LoggerModule } from 'nestjs-pino';
-import { TimeController } from './shared/infrastructure/web/time.controller';
+import { DatabaseModule } from './infrastructure/database/database.module';
+import { QuizModule } from './quiz/quiz.module';
 import { AvatarModule } from './avatar/avatar.module';
+import { TimeController } from './shared/infrastructure/web/time.controller';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { AvatarModule } from './avatar/avatar.module';
             : undefined,
       },
     }),
+    DatabaseModule,
     QuizModule,
     AvatarModule,
   ],
