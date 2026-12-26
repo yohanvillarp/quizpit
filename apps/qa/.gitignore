@@ -1,0 +1,9 @@
+node_modules/
+playwright-report/
+test-results/
+cucumber-report.html
+cucumber-report.json
+artillery-report.json
+artillery-report.html
+test-screenshot.png
+.turbo/

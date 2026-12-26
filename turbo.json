@@ -14,6 +14,16 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    "test:e2e": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "outputs": ["playwright-report/**"]
+    },
+    "test:load": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "outputs": ["artillery-report.json"]
+    },
     "dev": {
       "cache": false,
       "persistent": true
