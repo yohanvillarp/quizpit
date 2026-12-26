@@ -7,6 +7,9 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:e2e": "pnpm --filter qa-testing test:e2e",
+    "test:bdd": "pnpm --filter qa-testing test:bdd",
+    "test:load": "pnpm --filter qa-testing test:load",
     "lint": "turbo run lint",
     "prepare": "husky"
   },
