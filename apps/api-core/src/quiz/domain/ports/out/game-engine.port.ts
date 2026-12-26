@@ -1,4 +1,4 @@
-import { QuizModel } from '../../models/quiz.model';
+import { QuestionModel, QuizModel } from '@/quiz/domain/models/quiz.model';
 
 export const GAME_ENGINE_PORT = Symbol('GAME_ENGINE_PORT');
 
@@ -13,4 +13,5 @@ export interface CreateRoomResponse {
 
 export interface IGameEnginePort {
   createRoom(request: CreateRoomRequest): Promise<CreateRoomResponse>;
+  updateRoomQuiz(roomId: string, questions: QuestionModel[]): Promise<void>;
 }

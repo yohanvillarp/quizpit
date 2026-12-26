@@ -1,4 +1,4 @@
-import type { RoomState, Player } from '../../application/services/game.service';
+import type { RoomState, Player } from '../models/room-state.model';
 import type { PowerResult, PowerActivationPayload } from '../../application/services/power.service';
 
 /**

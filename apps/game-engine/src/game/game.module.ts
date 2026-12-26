@@ -1,24 +1,26 @@
 import { Module } from '@nestjs/common';
 import { GameGateway } from '@/game/infrastructure/adapters/in/ws/game.gateway';
+import { MatchLoopScheduler } from '@/game/infrastructure/adapters/in/ws/match-loop.scheduler';
 import { GameController } from '@/game/infrastructure/adapters/in/http/game.controller';
 import { GameService } from '@/game/application/services/game.service';
-import { JoinGameService } from '@/game/application/services/join-game.service';
+import { RoomManagerService } from '@/game/application/services/room-manager.service';
+import { MatchFlowService } from '@/game/application/services/match-flow.service';
 import { PowerService } from '@/game/application/services/power.service';
-import { RedisGameRepository } from '@/game/infrastructure/adapters/out/redis/redis-game.repository';
-import { GAME_REPOSITORY } from '@/game/domain/ports/out/game.repository';
-import { RedisService } from '@/infrastructure/redis/redis.service';
+import { QUIZ_CATALOG_PORT } from '@/game/domain/ports/out/quiz-catalog.port';
+import { HttpQuizCatalogAdapter } from '@/game/infrastructure/adapters/out/http/http-quiz-catalog.adapter';
 
 @Module({
   controllers: [GameController],
   providers: [
-    RedisService, // Usualmente en un RedisModule global
-    GameGateway,
+    RoomManagerService,
+    MatchFlowService,
     GameService,
-    JoinGameService,
     PowerService,
+    MatchLoopScheduler,
+    GameGateway,
     {
-      provide: GAME_REPOSITORY,
-      useClass: RedisGameRepository, // Inyección de Dependencias Hexagonal
+      provide: QUIZ_CATALOG_PORT,
+      useClass: HttpQuizCatalogAdapter,
     },
   ],
 })

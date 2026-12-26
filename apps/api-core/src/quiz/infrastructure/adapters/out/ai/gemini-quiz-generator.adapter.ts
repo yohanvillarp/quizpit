@@ -1,39 +1,252 @@
-import { Injectable, ConflictException } from '@nestjs/common';
-import type { IAiQuizGeneratorPort } from '@/quiz/domain/ports/out/ai-quiz-generator.port';
+import { Injectable, ConflictException, Logger } from '@nestjs/common';
+import type {
+  AiModelInfo,
+  GenerateFullQuizInput,
+  GenerateQuestionsInput,
+  IAiQuizGeneratorPort,
+} from '@/quiz/domain/ports/out/ai-quiz-generator.port';
 import { TextOptimizerService } from '@/quiz/domain/services/text-optimizer.service';
 
 @Injectable()
 export class GeminiQuizGeneratorAdapter implements IAiQuizGeneratorPort {
+  private readonly logger = new Logger(GeminiQuizGeneratorAdapter.name);
+
   constructor(private readonly textOptimizer: TextOptimizerService) {}
 
-  async generateFromPdfBuffer(buffer: Buffer, filename?: string): Promise<any> {
+  private getApiKey(): string {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      throw new ConflictException('El servidor no tiene configurada la API KEY de Gemini.');
+      throw new ConflictException(
+        'El servidor no tiene configurada la API KEY de Gemini.',
+      );
+    }
+    return apiKey;
+  }
+
+  private stripMarkdownFences(raw: string): string {
+    if (raw.startsWith('```json')) {
+      return raw.replace(/^```json\n/, '').replace(/\n```$/, '');
+    }
+    if (raw.startsWith('```')) {
+      return raw.replace(/^```\n/, '').replace(/\n```$/, '');
+    }
+    return raw;
+  }
+
+  private shuffleQuestionOptions(questions: any[]): void {
+    questions.forEach((q: any) => {
+      if (Array.isArray(q.options)) {
+        q.options.sort(() => Math.random() - 0.5);
+      }
+    });
+  }
+
+  private async requestJsonFromGemini(
+    prompt: string,
+    selectedModel: string,
+  ): Promise<string> {
+    const apiKey = this.getApiKey();
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${apiKey}`;
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json' },
+      }),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      this.logger.error('Error de Gemini API', data);
+      throw new Error(data.error?.message || 'Error desconocido');
     }
 
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    return this.stripMarkdownFences(rawText);
+  }
+
+  async listAvailableModels(): Promise<AiModelInfo[]> {
+    const apiKey = this.getApiKey();
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`,
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error?.message || 'Error desconocido');
+      }
+
+      return data.models
+        .filter((m: any) =>
+          m.supportedGenerationMethods?.includes('generateContent'),
+        )
+        .map((m: any) => ({
+          id: m.name.replace('models/', ''),
+          name: m.displayName || m.name.replace('models/', ''),
+        }));
+    } catch (error) {
+      this.logger.error('Error fetching Gemini models', error);
+      throw new ConflictException(
+        'No se pudieron obtener los modelos disponibles.',
+      );
+    }
+  }
+
+  async generateQuestions(input: GenerateQuestionsInput): Promise<any> {
+    const count = 10;
+    const selectedModel = input.model || 'gemini-flash-latest';
+    const title = input.title.trim().replace(/\s+/g, ' ');
+    const description = input.description.trim().replace(/\s+/g, ' ');
+    const categoryName = input.categoryName.trim().replace(/\s+/g, ' ');
+
+    const prompt = `Actúa como un experto en educación y creador de trivia.
+Genera exactamente ${count} preguntas de opción múltiple.
+
+Contexto del Cuestionario:
+- Título: "${title}"
+- Descripción: "${description}"
+- Categoría: "${categoryName}"
+
+Asegúrate de que las preguntas sean desafiantes, precisas y relevantes para este contexto específico.
+SI Y SÓLO SI el tema es inapropiado, ilegal, o trata sobre violencia explícita o daños, devuelve una lista vacía [].
+De lo contrario, devuelve un JSON Array exacto. NO DEVUELVAS NADA MÁS QUE EL JSON. NO ESCRIBAS TEXTO FUERA DEL JSON. NO USES BLOQUES DE MARKDOWN.
+Cada elemento del array debe tener este formato:
+{
+  "text": "La pregunta",
+  "timeLimit": 20,
+  "maxPoints": 100,
+  "options": [
+    { "text": "Respuesta correcta", "isCorrect": true },
+    { "text": "Incorrecta 1", "isCorrect": false },
+    { "text": "Incorrecta 2", "isCorrect": false },
+    { "text": "Incorrecta 3", "isCorrect": false }
+  ]
+}
+
+El orden de las opciones debe ser SIEMPRE el mismo en el JSON (la correcta siempre de primera).`;
+
+    try {
+      const jsonStr =
+        (await this.requestJsonFromGemini(prompt, selectedModel)) || '[]';
+      const questions = JSON.parse(jsonStr);
+      if (!Array.isArray(questions) || questions.length === 0) {
+        return {
+          error: true,
+          message: 'El tema fue rechazado o no se generaron preguntas.',
+        };
+      }
+
+      this.shuffleQuestionOptions(questions);
+      return questions;
+    } catch (error: any) {
+      this.logger.error('Error con Gemini en generateQuestions', error);
+      if (error.message?.includes('high demand')) {
+        throw new ConflictException(
+          'Los servidores de Google Gemini están saturados en este momento. Por favor, inténtalo de nuevo en unos segundos.',
+        );
+      }
+      throw new ConflictException(
+        'Hubo un error al generar las preguntas con IA.',
+      );
+    }
+  }
+
+  async generateFullQuiz(input: GenerateFullQuizInput): Promise<any> {
+    const count = 10;
+    const selectedModel = input.model || 'gemini-flash-latest';
+    const categoriesListStr = input.categories
+      .map((c) => `- ID: "${c.id}" (Nombre: "${c.name}")`)
+      .join('\n');
+    const optimizedText = input.textContext.trim().replace(/\s+/g, ' ');
+
+    const prompt = `Actúa como un experto en educación y creador de trivia.
+Lee detenidamente los siguientes apuntes/texto y crea un cuestionario completo.
+
+APUNTES DEL USUARIO:
+"""
+${optimizedText}
+"""
+
+CATEGORÍAS DISPONIBLES EN LA BASE DE DATOS:
+${categoriesListStr}
+
+Deberás generar un objeto JSON con la siguiente estructura exacta. NO ESCRIBAS NINGÚN TEXTO FUERA DEL JSON NI USES BLOQUES MARKDOWN:
+{
+  "title": "Un título académico y descriptivo para el quiz. IMPORTANTE: El título NO debe incluir el nombre de la categoría elegida.",
+  "description": "Una descripción educativa y formal de una oración sobre el contenido del cuestionario",
+  "categoryId": "El ID exacto de la categoría más relevante de la lista disponible",
+  "questions": [
+    {
+      "text": "La pregunta de opción múltiple",
+      "timeLimit": 20,
+      "maxPoints": 100,
+      "options": [
+        { "text": "Respuesta correcta", "isCorrect": true },
+        { "text": "Incorrecta 1", "isCorrect": false },
+        { "text": "Incorrecta 2", "isCorrect": false },
+        { "text": "Incorrecta 3", "isCorrect": false }
+      ]
+    }
+  ]
+}
+
+El array de questions debe tener exactamente ${count} preguntas.
+El orden de las opciones debe ser SIEMPRE el mismo en el JSON (la correcta de primera).`;
+
+    try {
+      const jsonStr =
+        (await this.requestJsonFromGemini(prompt, selectedModel)) || '{}';
+      const generatedData = JSON.parse(jsonStr);
+
+      if (
+        !generatedData ||
+        !Array.isArray(generatedData.questions) ||
+        generatedData.questions.length === 0
+      ) {
+        return {
+          error: true,
+          message:
+            'El tema fue rechazado o no se pudo procesar correctamente el texto.',
+        };
+      }
+
+      this.shuffleQuestionOptions(generatedData.questions);
+      return generatedData;
+    } catch (error: any) {
+      this.logger.error('Error con Gemini en generateFullQuiz', error);
+      if (error.message?.includes('high demand')) {
+        throw new ConflictException(
+          'Los servidores de Google Gemini están saturados en este momento. Por favor, inténtalo de nuevo en unos segundos.',
+        );
+      }
+      throw new ConflictException(
+        'Hubo un error al extraer el cuestionario de tus apuntes.',
+      );
+    }
+  }
+
+  async generateFromPdfBuffer(buffer: Buffer, filename?: string): Promise<any> {
+    const apiKey = this.getApiKey();
     const { GoogleGenAI } = require('@google/genai');
     const ai = new GoogleGenAI({ apiKey });
-    
+
     try {
-      console.log(`[Adapter] Extrayendo texto del PDF con pdfjs-dist...`);
-      
-      // Importamos pdfjs-dist en su versión Legacy para Node.js (v3)
+      this.logger.debug(
+        `Extrayendo texto del PDF (${filename || 'sin nombre'}) con pdfjs-dist...`,
+      );
+
       const pdfjsLib = require('pdfjs-dist/legacy/build/pdf.js');
-      
-      // En Node.js no necesitamos el worker de navegador
       pdfjsLib.GlobalWorkerOptions.workerSrc = '';
-      
-      // Convertimos el Buffer de Node a Uint8Array
+
       const uint8Array = new Uint8Array(buffer);
-      
-      // Cargamos el documento
       const loadingTask = pdfjsLib.getDocument({
         data: uint8Array,
-        useSystemFonts: true, // Evita dependencias nativas de Canvas en Node
+        useSystemFonts: true,
       });
       const pdfDocument = await loadingTask.promise;
-      
+
       let pdfTextRaw = '';
       for (let i = 1; i <= pdfDocument.numPages; i++) {
         const page = await pdfDocument.getPage(i);
@@ -42,13 +255,9 @@ export class GeminiQuizGeneratorAdapter implements IAiQuizGeneratorPort {
         pdfTextRaw += `\n\n--- PÁGINA ${i} ---\n${pageText}`;
       }
 
-      // Optimizar texto crudo usando el servicio de dominio
       const pdfText = this.textOptimizer.optimize(pdfTextRaw);
-      
-      console.log(`[Adapter] Texto original: ${pdfTextRaw.length} chars. Texto optimizado: ${pdfText.length} chars. Ahorro de ${(100 - (pdfText.length/pdfTextRaw.length)*100).toFixed(1)}%. Iniciando Gemini...`);
-
       const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-      let promptText = `Actúa como un experto en educación y creador de trivia.
+      const promptText = `Actúa como un experto en educación y creador de trivia.
 Genera un MÁXIMO de 10 preguntas de opción múltiple basadas en este documento. Si el contenido del documento es corto o no da para tantas preguntas, genera solo las que consideres naturales (pueden ser 3, 5, etc.) sin forzar relleno.
 Deberás generar un objeto JSON con la siguiente estructura exacta. NO ESCRIBAS NINGÚN TEXTO FUERA DEL JSON NI USES BLOQUES MARKDOWN:
 {
@@ -71,33 +280,27 @@ Deberás generar un objeto JSON con la siguiente estructura exacta. NO ESCRIBAS 
 }
 El orden de las opciones debe ser SIEMPRE el mismo en el JSON (la correcta de primera).`;
 
-      let contents: any = promptText;
-
-      if (pdfText.length < 50) {
-        console.log(`[Adapter] Texto insuficiente (${pdfText.length} chars). Asumiendo que es un PDF escaneado (imágenes). Activando Gemini OCR Híbrido...`);
-        // Usamos el archivo en Base64 para que Gemini analice las imágenes (Visión Artificial)
-        contents = [
-          {
-            role: 'user',
-            parts: [
-              { text: promptText },
+      const contents: any =
+        pdfText.length < 50
+          ? [
               {
-                inlineData: {
-                  data: buffer.toString('base64'),
-                  mimeType: 'application/pdf'
-                }
-              }
+                role: 'user',
+                parts: [
+                  { text: promptText },
+                  {
+                    inlineData: {
+                      data: buffer.toString('base64'),
+                      mimeType: 'application/pdf',
+                    },
+                  },
+                ],
+              },
             ]
-          }
-        ];
-      } else {
-        // Modo normal (texto optimizado, ahorro masivo de tokens)
-        contents = promptText + `\n\nTEXTO DEL DOCUMENTO:\n${pdfText}`;
-      }
+          : promptText + `\n\nTEXTO DEL DOCUMENTO:\n${pdfText}`;
 
       const responseStream = await ai.models.generateContentStream({
-        model: model,
-        contents: contents,
+        model,
+        contents,
         config: {
           safetySettings: [
             {
@@ -115,31 +318,19 @@ El orden de las opciones debe ser SIEMPRE el mismo en el JSON (la correcta de pr
             {
               category: 'HARM_CATEGORY_DANGEROUS_CONTENT',
               threshold: 'BLOCK_LOW_AND_ABOVE',
-            }
-          ]
-        }
+            },
+          ],
+        },
       });
 
-      let jsonStr = "";
-      console.log('--- GENERANDO (STREAMING) ---');
+      let jsonStr = '';
       for await (const chunk of responseStream) {
-        const textChunk = chunk.text || "";
-        process.stdout.write(textChunk);
-        jsonStr += textChunk;
-      }
-      console.log('\n-----------------------------');
-
-      if (jsonStr.startsWith('\`\`\`json')) {
-        jsonStr = jsonStr.replace(/^\`\`\`json\n/, '').replace(/\n\`\`\`$/, '');
-      } else if (jsonStr.startsWith('\`\`\`')) {
-        jsonStr = jsonStr.replace(/^\`\`\`\n/, '').replace(/\n\`\`\`$/, '');
+        jsonStr += chunk.text || '';
       }
 
-      const generatedData = JSON.parse(jsonStr);
-      return generatedData;
+      return JSON.parse(this.stripMarkdownFences(jsonStr));
     } catch (error: any) {
-      console.error('[Adapter] Error procesando PDF o con Gemini:', error);
-      // Relanzamos el error original para que el Moderador pueda inspeccionarlo
+      this.logger.error('Error procesando PDF o con Gemini', error);
       throw error;
     }
   }
