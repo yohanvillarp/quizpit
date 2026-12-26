@@ -1,0 +1,473 @@
+@import "tailwindcss";
+
+@theme {
+  /* Fuentes del Design System */
+  --font-headline: "Bricolage Grotesque", sans-serif;
+  --font-body: "Karla", sans-serif;
+
+  /* Colores del Analog Sketchbook */
+  --color-paper: #faf9f5;
+  --color-paper-dim: #dbdad6;
+  --color-ink: #091426;
+  --color-ink-offset: #1e293b;
+
+  /* Resaltadores (Highlighters) */
+  --color-high-yellow: #f2e580;
+  --color-high-pink: #ffd8ed;
+
+  /* Animación Stop-Motion (Live Paper) */
+  --animate-live-paper: jitter 0.15s infinite step-end;
+  
+  /* Animaciones para Interacciones (Lobby) */
+  --animate-float-up: float-up 1.0s ease-out forwards;
+  --animate-shake-violent: shake-violent 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Definición de la animación de vibración de papel */
+@keyframes jitter {
+  0% {
+    transform: rotate(0.5deg) skew(0deg);
+    border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
+  }
+
+  33% {
+    transform: rotate(-0.5deg) skew(0.5deg);
+    border-radius: 240px 20px 235px 10px / 20px 240px 10px 235px;
+  }
+
+  66% {
+    transform: rotate(0.3deg) skew(-0.5deg);
+    border-radius: 250px 10px 220px 20px / 15px 230px 20px 245px;
+  }
+
+  100% {
+    transform: rotate(-0.2deg) skew(0deg);
+    border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
+  }
+}
+
+@keyframes float-up {
+  0% { transform: translateY(0) scale(0.5); opacity: 0; }
+  20% { transform: translateY(-20px) scale(1.2); opacity: 1; }
+  100% { transform: translateY(-80px) scale(1); opacity: 0; }
+}
+
+@keyframes shake-violent {
+  10%, 90% { transform: translate3d(-2px, 0, 0) rotate(-2deg); }
+  20%, 80% { transform: translate3d(3px, 0, 0) rotate(3deg); }
+  30%, 50%, 70% { transform: translate3d(-5px, 0, 0) rotate(-4deg); }
+  40%, 60% { transform: translate3d(5px, 0, 0) rotate(4deg); }
+}
+
+@keyframes fly-diagonal {
+  0% { transform: translate(0, 0); }
+  100% { transform: translate(130vw, -100vh); }
+}
+/* El fondo global con textura de cuaderno cuadriculado (Grid de 24px) */
+body {
+  background-color: var(--color-paper);
+  background-image:
+    linear-gradient(var(--color-paper-dim) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-paper-dim) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--color-ink);
+  font-family: var(--font-body);
+}
+
+/* Ocultar cursor nativo para usar nuestro Custom Cursor robusto */
+.custom-cursor-active,
+.custom-cursor-active * {
+  cursor: none !important;
+}
+
+/* =========================================
+   AVATAR INVENTORY STYLES
+   ========================================= */
+
+.polaroid {
+  border: 2px solid var(--color-ink);
+  background: #ffffff;
+  box-shadow: 6px 6px 0px var(--color-ink);
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  max-width: 240px;
+  margin: 0 auto;
+}
+
+.polaroid:hover {
+  transform: translateY(-5px) rotate(0deg) !important;
+  box-shadow: 10px 10px 0px var(--color-ink);
+}
+
+.polaroid.selected {
+  background-color: var(--color-high-yellow);
+  transform: scale(1.05) rotate(0deg) !important;
+  box-shadow: 8px 8px 0px var(--color-ink);
+  border-width: 3px;
+}
+
+/* =========================================
+   CURSOR INVENTORY STYLES
+   ========================================= */
+
+.sketch-card {
+  border: 2px solid var(--color-ink);
+  background: var(--color-paper-dim);
+  box-shadow: 4px 4px 0px var(--color-ink);
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  position: relative;
+}
+
+.sketch-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 8px 8px 0px var(--color-ink);
+}
+
+.sketch-card.selected {
+  background-color: var(--color-high-yellow);
+  transform: scale(1.03);
+  box-shadow: 6px 6px 0px var(--color-ink);
+  border-width: 3px;
+}
+
+.doodle-ink {
+  stroke: var(--color-ink);
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@keyframes blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+@keyframes wag {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(15deg); }
+}
+@keyframes tilt {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+@keyframes wave {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-20deg); }
+}
+@keyframes twitch {
+  0%, 80%, 100% { transform: rotate(0deg); }
+  85%, 95% { transform: rotate(10deg); }
+  90% { transform: rotate(-10deg); }
+}
+
+.anim-eyes { animation: blink 4s infinite; transform-origin: center; }
+.selected .fox-tail { animation: wag 0.8s infinite ease-in-out; transform-origin: 100px 150px; }
+.selected .owl-head { animation: tilt 2s infinite ease-in-out; transform-origin: 100px 80px; }
+.selected .bear-arm { animation: wave 0.6s infinite ease-in-out; transform-origin: 70px 110px; }
+.selected .cat-ear { animation: twitch 2s infinite; transform-origin: center; }
+
+/* Mythic Card Style */
+.polaroid-mythic {
+  background: linear-gradient(145deg, #1A0B2E 0%, #0D041A 100%);
+  border: 3px solid #D4AF37;
+  border-radius: 8px;
+  box-shadow: 
+    0 10px 20px rgba(0,0,0,0.5),
+    inset 0 0 15px rgba(212, 175, 55, 0.3),
+    0 0 10px rgba(212, 175, 55, 0.5);
+  position: relative;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  overflow: hidden;
+  max-width: 240px;
+  margin: 0 auto;
+  height: 100%;
+}
+.polaroid-mythic::before {
+  content: '';
+  position: absolute;
+  top: -50%; left: -50%;
+  width: 200%; height: 200%;
+  background: linear-gradient(to bottom right, rgba(255,255,255,0) 0%, rgba(212,175,55,0.1) 50%, rgba(255,255,255,0) 100%);
+  transform: rotate(30deg);
+  pointer-events: none;
+}
+.polaroid-mythic:hover {
+  transform: scale(1.05) translateY(-5px);
+  box-shadow: 
+    0 15px 30px rgba(0,0,0,0.6),
+    inset 0 0 20px rgba(212, 175, 55, 0.5),
+    0 0 20px rgba(212, 175, 55, 0.8);
+  border-color: #F5D76E;
+}
+.polaroid-mythic.selected {
+  transform: scale(1.08) translateY(-8px) !important;
+  border-color: #FFF3B0;
+  box-shadow: 
+    0 15px 30px rgba(0,0,0,0.8),
+    inset 0 0 30px rgba(212, 175, 55, 0.8),
+    0 0 40px rgba(212, 175, 55, 1);
+  z-index: 10;
+}
+.polaroid-mythic .text-\[var\(--color-ink\)\] {
+  color: #FFF3B0;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+}
+.polaroid-mythic .text-gray-600 {
+  color: #e2e8f0;
+}
+.polaroid-mythic .bg-white {
+  background: radial-gradient(circle at center, #2A050B 0%, #110204 100%);
+  border: 1px solid rgba(212, 175, 55, 0.3);
+}
+
+
+/* =========================================
+   PODIUM STYLES
+   ========================================= */
+
+/* Hard Offset Shadow */
+.hard-offset {
+  position: relative;
+}
+.hard-offset::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  bottom: -6px;
+  right: -6px;
+  width: 100%;
+  height: 100%;
+  background-color: var(--color-ink);
+  border: 2px solid var(--color-ink);
+}
+
+/* Wobbly Border Effect */
+.wobbly-border {
+  border: 3px solid var(--color-ink);
+  border-radius: 4px;
+  clip-path: polygon(0% 2%, 100% 0%, 98% 100%, 2% 98%);
+}
+
+/* Celebration Animation for characters */
+.character-celebrate {
+  animation: bounce 0.6s infinite alternate ease-in-out;
+}
+@keyframes bounce {
+  from { transform: translateY(0); }
+  to { transform: translateY(-15px); }
+}
+
+@keyframes progress {
+  0% { transform: scaleX(0.1); }
+  100% { transform: scaleX(1); }
+}
+
+/* =========================================
+   GAME PAGE STYLES
+   ========================================= */
+
+.notebook-spiral {
+  position: absolute;
+  left: 20px;
+  top: 0;
+  bottom: 0;
+  width: 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  padding: 20px 0;
+  z-index: 50;
+}
+
+.spiral-ring {
+  width: 25px;
+  height: 12px;
+  border: 2px solid var(--color-ink);
+  border-radius: 10px;
+  background: linear-gradient(to right, #cbd5e1, #f1f5f9);
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.1);
+}
+
+.washi-tape {
+  background-color: var(--color-high-pink);
+  opacity: 0.6;
+  transform: rotate(-3deg);
+  box-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+  position: absolute;
+  z-index: 20;
+}
+
+.hand-drawn-box {
+  border: 2px solid var(--color-ink);
+  border-radius: 255px 20px 225px 30px / 30px 225px 25px 255px;
+  box-shadow: 4px 4px 0px rgba(9, 20, 38, 0.05);
+  transition: all 0.2s ease;
+}
+
+.hand-drawn-box-alt {
+  border: 2px solid var(--color-ink);
+  border-radius: 20px 255px 30px 225px / 225px 30px 255px 25px;
+  transition: all 0.2s ease;
+}
+
+.double-outline {
+  position: relative;
+}
+.double-outline::after {
+  content: '';
+  position: absolute;
+  top: 4px; left: 4px; right: -4px; bottom: -4px;
+  border: 1.5px solid var(--color-ink);
+  opacity: 0.3;
+  border-radius: 250px 15px 220px 25px / 25px 220px 20px 250px;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.torn-paper {
+  background: white;
+  border: 2px solid var(--color-ink);
+  clip-path: polygon(
+      0% 2%, 5% 0%, 10% 3%, 15% 1%, 20% 4%, 25% 1%, 30% 3%, 35% 0%, 40% 4%, 45% 1%, 50% 3%, 55% 1%, 60% 4%, 65% 1%, 70% 3%, 75% 0%, 80% 4%, 85% 1%, 90% 3%, 95% 0%, 100% 2%,
+      100% 98%, 95% 100%, 90% 97%, 85% 99%, 80% 96%, 75% 100%, 70% 97%, 65% 99%, 60% 96%, 55% 100%, 50% 97%, 45% 99%, 40% 96%, 35% 100%, 30% 97%, 25% 99%, 20% 96%, 15% 100%, 10% 97%, 5% 99%, 0% 98%
+  );
+}
+
+.highlighter-hover:hover {
+  background-color: var(--color-high-yellow);
+  background-image: radial-gradient(var(--color-ink) 0.5px, transparent 0.5px);
+  background-size: 10px 10px;
+  background-position: 0 0;
+  opacity: 0.9;
+}
+
+@keyframes subtle-jitter {
+  0% { transform: rotate(-0.5deg) translate(0,0); }
+  50% { transform: rotate(0.3deg) translate(0.5px, 0.2px); }
+  100% { transform: rotate(-0.5deg) translate(0,0); }
+}
+
+@keyframes float {
+  0% { transform: translateY(0px) rotate(-1deg); }
+  50% { transform: translateY(-5px) rotate(-0.5deg); }
+  100% { transform: translateY(0px) rotate(-1deg); }
+}
+
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.animate-sketch { animation: subtle-jitter 4s infinite ease-in-out; }
+.animate-float { animation: float 6s infinite ease-in-out; }
+
+.timer-progress {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 30;
+  transition: stroke-dashoffset 1s linear;
+}
+
+.doodle-star {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: draw 2s forwards ease-out, subtle-jitter 3s infinite 2s;
+}
+
+@keyframes tick-pop {
+  0% { transform: scale(1.4); }
+  100% { transform: scale(1); }
+}
+
+.animate-tick { animation: tick-pop 0.3s ease-out; }
+
+/* Gallo Animations */
+@keyframes crest-bounce {
+    0%,
+    100% {
+        transform: scaleY(1) rotate(0deg);
+    }
+    50% {
+        transform: scaleY(1.15) rotate(-2deg);
+    }
+}
+
+@keyframes tail-swish {
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+    25% {
+        transform: rotate(8deg);
+    }
+    75% {
+        transform: rotate(-8deg);
+    }
+}
+
+@keyframes wing-flap {
+    0%,
+    100% {
+        transform: rotateZ(0deg);
+        opacity: 1;
+    }
+    50% {
+        transform: rotateZ(25deg);
+        opacity: 0.9;
+    }
+}
+
+@keyframes wing-flap-reverse {
+    0%,
+    100% {
+        transform: rotateZ(0deg);
+        opacity: 1;
+    }
+    50% {
+        transform: rotateZ(-25deg);
+        opacity: 0.9;
+    }
+}
+
+@keyframes sparkle {
+    0%,
+    100% {
+        opacity: 0;
+        transform: scale(0);
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.gallo-crest {
+    filter: drop-shadow(0 0 3px rgba(255, 23, 68, 0.5));
+}
+
+.gallo-tail {
+    filter: drop-shadow(0 0 4px rgba(255, 107, 53, 0.6));
+}
+
+.gallo-majestic-glow {
+    filter: drop-shadow(0 0 15px rgba(255, 215, 0, 0.4));
+}
+
+@keyframes float-particle {
+  0% { transform: translateY(0) scale(var(--tw-scale-x, 1)); opacity: 0; }
+  10% { opacity: 0.4; }
+  90% { opacity: 0.4; }
+  100% { transform: translateY(-120vh) scale(var(--tw-scale-x, 1)); opacity: 0; }
+}
+
+.animate-float-particle {
+  animation-name: float-particle;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes pulse-slow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+.animate-pulse-slow {
+  animation: pulse-slow 4s ease-in-out infinite;
+}
