@@ -64,6 +64,14 @@ class SocketClient {
   emit(event: string, payload?: any, ack?: (response: any) => void) {
     if (!this.socket) {
       console.warn(`[WS] Emit '${event}' ignored: Socket not connected.`);
+      if (ack) {
+        ack({
+          status: 'error',
+          message: 'Socket no conectado',
+          exists: false,
+          isBanned: false,
+        });
+      }
       return;
     }
     

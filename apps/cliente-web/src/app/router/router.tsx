@@ -31,17 +31,21 @@ export const router = createBrowserRouter([
   {
     path: "/podium/:code",
     element: <PodiumPage />,
+    errorElement: <GlobalErrorBoundary />,
   },
   {
     path: "/create",
     element: <CreateGamePage />,
+    errorElement: <GlobalErrorBoundary />,
   },
   {
     path: "/lobby/:code",
     element: <LobbyPage />,
+    errorElement: <GlobalErrorBoundary />,
   },
   {
     path: "/game/:code",
     element: <GamePage />,
+    errorElement: <GlobalErrorBoundary />,
   }
 ]);

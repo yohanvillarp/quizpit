@@ -186,15 +186,19 @@ export function bindGameSocketListeners(set: StoreSet, get: StoreGet): void {
 
   socketClient.on(
     WS_SERVER_EVENTS.PLAYER_ANSWERED,
-    (data: { deviceId: string; isCorrect: boolean; points: number }) => {
+    (data: { deviceId: string; isCorrect?: boolean; points?: number }) => {
       set((state) => ({
         players: state.players.map((p) =>
           p.deviceId === data.deviceId
             ? {
                 ...p,
                 answered: true,
-                lastRoundIsCorrect: data.isCorrect,
-                lastRoundScore: data.points,
+                ...(data.isCorrect !== undefined
+                  ? { lastRoundIsCorrect: data.isCorrect }
+                  : {}),
+                ...(data.points !== undefined
+                  ? { lastRoundScore: data.points }
+                  : {}),
               }
             : p,
         ),

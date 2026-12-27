@@ -1,11 +1,13 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { useForm, useFieldArray } from 'react-hook-form';
+import { useForm, useFieldArray, type FieldErrors } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Save, Plus, ArrowLeft, Sparkles, BookOpen } from 'lucide-react';
 import type { CategoryDto } from '@quizpit/contracts';
 import { apiClient } from '@/shared/api/apiClient';
 import { useAlertStore } from '@/shared/store/useAlertStore';
 import { extractPdfText } from '@/features/quiz-editor/lib/extractPdfText';
+import { quizFormSchema } from '@/features/quiz-editor/model/quizFormSchema';
 import {
   QuestionBlock,
   type QuizFormValues,
@@ -41,6 +43,7 @@ export function CreateQuizPage() {
     watch,
     formState: { isDirty },
   } = useForm<QuizFormValues>({
+    resolver: zodResolver(quizFormSchema),
     defaultValues: {
       title: '',
       description: '',
@@ -162,7 +165,10 @@ export function CreateQuizPage() {
           'Error',
         );
       } else {
-        if (questionFields.length === 1 && !questionFields[0].text) {
+        if (
+          questionFields.length === 1 &&
+          !getValues('questions.0.text')?.trim()
+        ) {
           removeQuestion(0);
         }
         appendQuestion(res.data, { shouldFocus: false });
@@ -266,31 +272,32 @@ export function CreateQuizPage() {
     }
   };
 
+  const extractFirstErrorMessage = (
+    errors: FieldErrors<QuizFormValues>,
+  ): string | null => {
+    const queue: unknown[] = [errors];
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (!current || typeof current !== 'object') continue;
+      if (
+        'message' in current &&
+        typeof (current as { message?: unknown }).message === 'string'
+      ) {
+        return (current as { message: string }).message;
+      }
+      queue.push(...Object.values(current as Record<string, unknown>));
+    }
+    return null;
+  };
+
+  const onInvalid = (errors: FieldErrors<QuizFormValues>) => {
+    const firstMessage =
+      extractFirstErrorMessage(errors) ||
+      'Por favor, revisa los campos del cuestionario antes de guardar.';
+    showAlert(firstMessage, 'Atención');
+  };
+
   const onSubmit = async (data: QuizFormValues) => {
-    if (!data.title?.trim() || !data.description?.trim() || !data.categoryId) {
-      showAlert(
-        'Por favor, completa todos los Detalles Básicos antes de guardar.',
-        'Atención',
-      );
-      return;
-    }
-
-    if (!data.questions || data.questions.length === 0) {
-      showAlert('El cuestionario debe tener al menos una pregunta.', 'Atención');
-      return;
-    }
-
-    const invalidQuestion = data.questions.find(
-      (q) => !q.text?.trim() || q.options.some((o) => !o.text?.trim()),
-    );
-    if (invalidQuestion) {
-      showAlert(
-        'Asegúrate de que todas las preguntas y sus opciones tengan texto.',
-        'Atención',
-      );
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       if (isEditMode) {
@@ -349,7 +356,7 @@ export function CreateQuizPage() {
             )}
             <button
               type="button"
-              onClick={handleSubmit(onSubmit)}
+              onClick={handleSubmit(onSubmit, onInvalid)}
               disabled={isSubmitting}
               className="w-full sm:w-auto flex items-center justify-center gap-2 bg-[var(--color-high-pink)] border-4 border-[var(--color-ink)] px-6 py-3 rounded-xl font-headline font-bold text-xl hover:translate-x-[-2px] hover:translate-y-[-2px] hover:shadow-[6px_6px_0px_0px_var(--color-ink)] transition-all disabled:opacity-50"
             >
@@ -463,7 +470,7 @@ export function CreateQuizPage() {
           <section className="flex justify-end pt-8 pb-12 border-t-4 border-dashed border-[var(--color-ink)]">
             <button
               type="button"
-              onClick={handleSubmit(onSubmit)}
+              onClick={handleSubmit(onSubmit, onInvalid)}
               disabled={isSubmitting}
               className="flex items-center gap-2 bg-[var(--color-high-pink)] border-4 border-[var(--color-ink)] px-8 py-4 rounded-xl font-headline font-black text-2xl hover:translate-x-[-2px] hover:translate-y-[-2px] hover:shadow-[8px_8px_0px_0px_var(--color-ink)] transition-all disabled:opacity-50 uppercase tracking-wide"
             >

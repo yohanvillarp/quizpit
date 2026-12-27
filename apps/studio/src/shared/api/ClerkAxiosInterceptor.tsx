@@ -1,32 +1,46 @@
-import { useEffect } from "react";
-import { useAuth } from "@clerk/clerk-react";
-import { apiClient } from "@/shared/api/apiClient";
+import { useEffect, useRef, useState } from 'react';
+import { useAuth } from '@clerk/clerk-react';
+import { apiClient } from '@/shared/api/apiClient';
 
-export function ClerkAxiosInterceptor({ children }: { children: React.ReactNode }) {
-  const { getToken } = useAuth();
+export function ClerkAxiosInterceptor({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const { getToken, isLoaded } = useAuth();
+  const getTokenRef = useRef(getToken);
+  const [isInterceptorReady, setIsInterceptorReady] = useState(false);
 
   useEffect(() => {
-    // Interceptamos todas las peticiones salientes
+    getTokenRef.current = getToken;
+  }, [getToken]);
+
+  useEffect(() => {
     const requestInterceptor = apiClient.interceptors.request.use(
       async (config) => {
         try {
-          const token = await getToken();
+          const token = await getTokenRef.current();
           if (token) {
             config.headers.Authorization = `Bearer ${token}`;
           }
         } catch (error) {
-          console.error("Error injectando token de Clerk:", error);
+          console.error('Error inyectando token de Clerk:', error);
         }
         return config;
       },
-      (error) => Promise.reject(error)
+      (error) => Promise.reject(error),
     );
 
-    // Limpieza al desmontar
+    setIsInterceptorReady(true);
+
     return () => {
       apiClient.interceptors.request.eject(requestInterceptor);
     };
-  }, [getToken]);
+  }, []);
+
+  if (!isLoaded || !isInterceptorReady) {
+    return null;
+  }
 
   return <>{children}</>;
 }
