@@ -106,14 +106,16 @@ export class PrismaQuizRepository implements IQuizRepository {
   }
 
   async deleteQuiz(id: string): Promise<void> {
-    await this.prisma.option.deleteMany({
-      where: { question: { quizId: id } },
-    });
-    await this.prisma.question.deleteMany({
-      where: { quizId: id },
-    });
-    await this.prisma.quiz.delete({
-      where: { id },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.option.deleteMany({
+        where: { question: { quizId: id } },
+      });
+      await tx.question.deleteMany({
+        where: { quizId: id },
+      });
+      await tx.quiz.delete({
+        where: { id },
+      });
     });
   }
 
@@ -121,40 +123,42 @@ export class PrismaQuizRepository implements IQuizRepository {
     id: string,
     quizData: Omit<QuizModel, 'id' | 'createdAt' | 'updatedAt'>,
   ): Promise<QuizModel> {
-    await this.prisma.option.deleteMany({
-      where: { question: { quizId: id } },
-    });
-    await this.prisma.question.deleteMany({
-      where: { quizId: id },
-    });
+    const updatedQuiz = await this.prisma.$transaction(async (tx) => {
+      await tx.option.deleteMany({
+        where: { question: { quizId: id } },
+      });
+      await tx.question.deleteMany({
+        where: { quizId: id },
+      });
 
-    const updatedQuiz = await this.prisma.quiz.update({
-      where: { id },
-      data: {
-        title: quizData.title,
-        description: quizData.description,
-        categoryId: quizData.categoryId,
-        questions: {
-          create: quizData.questions.map((q) => ({
-            text: q.text,
-            timeLimit: q.timeLimit || 20,
-            maxPoints: q.maxPoints || 100,
-            options: {
-              create: q.options.map((o) => ({
-                text: o.text,
-                isCorrect: o.isCorrect,
-              })),
-            },
-          })),
-        },
-      },
-      include: {
-        questions: {
-          include: {
-            options: true,
+      return tx.quiz.update({
+        where: { id },
+        data: {
+          title: quizData.title,
+          description: quizData.description,
+          categoryId: quizData.categoryId,
+          questions: {
+            create: quizData.questions.map((q) => ({
+              text: q.text,
+              timeLimit: q.timeLimit || 20,
+              maxPoints: q.maxPoints || 100,
+              options: {
+                create: q.options.map((o) => ({
+                  text: o.text,
+                  isCorrect: o.isCorrect,
+                })),
+              },
+            })),
           },
         },
-      },
+        include: {
+          questions: {
+            include: {
+              options: true,
+            },
+          },
+        },
+      });
     });
 
     return this.mapToDomain(updatedQuiz);

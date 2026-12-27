@@ -10,16 +10,20 @@ import {
   Req,
   Inject,
   ConflictException,
+  NotFoundException,
   Query,
   UseInterceptors,
   UploadedFile,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { timingSafeEqual } from 'crypto';
+import { verifyToken } from '@clerk/clerk-sdk-node';
 import { CreateQuizService } from '@/quiz/application/services/create-quiz.service';
 import { CategoryService } from '@/quiz/application/services/category.service';
 import { GenerateQuizFromPdfService } from '@/quiz/application/services/generate-quiz-from-pdf.service';
 import { QuizModel } from '@/quiz/domain/models/quiz.model';
 import { ClerkAuthGuard } from '@/shared/infrastructure/guards/clerk-auth.guard';
+import { PdfRateLimitGuard } from '@/shared/infrastructure/guards/pdf-rate-limit.guard';
 import { Roles } from '@/shared/domain/decorators/roles.decorator';
 import {
   QUIZ_REPOSITORY,
@@ -30,11 +34,11 @@ import {
   type IAiQuizGeneratorPort,
 } from '@/quiz/domain/ports/out/ai-quiz-generator.port';
 import {
+  CreateCategoryBody,
   CreateQuizBody,
+  GenerateFullQuizBody,
+  GenerateQuestionsBody,
   type AuthedRequest,
-  type CreateCategoryBody,
-  type GenerateFullQuizBody,
-  type GenerateQuestionsBody,
 } from './dto/quiz.dto';
 
 export { OptionDto, QuestionDto, CreateQuizBody } from './dto/quiz.dto';
@@ -71,13 +75,25 @@ export class QuizController {
   }
 
   @Get(':id')
-  async getQuizById(@Param('id') id: string) {
-    return this.quizRepository.findQuizById(id);
+  async getQuizById(@Param('id') id: string, @Req() req?: AuthedRequest) {
+    const quiz = await this.quizRepository.findQuizById(id);
+    if (!quiz) {
+      throw new NotFoundException('Quiz no encontrado.');
+    }
+    const includeAnswers = await this.isPrivilegedCaller(req);
+    return includeAnswers ? quiz : this.redactQuizAnswers(quiz);
   }
 
   @Get()
-  async getQuizzes(@Query('categoryId') categoryId?: string) {
-    return this.quizRepository.findQuizzesByCategory(categoryId);
+  async getQuizzes(
+    @Query('categoryId') categoryId?: string,
+    @Req() req?: AuthedRequest,
+  ) {
+    const quizzes = await this.quizRepository.findQuizzesByCategory(categoryId);
+    const includeAnswers = await this.isPrivilegedCaller(req);
+    return includeAnswers
+      ? quizzes
+      : quizzes.map((quiz) => this.redactQuizAnswers(quiz));
   }
 
   @Post()
@@ -123,6 +139,7 @@ export class QuizController {
   }
 
   @Post('generate-from-pdf')
+  @UseGuards(PdfRateLimitGuard)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: 5 * 1024 * 1024 },
@@ -165,6 +182,58 @@ export class QuizController {
       file.originalname,
       hostId,
     );
+  }
+
+  private async isPrivilegedCaller(req?: AuthedRequest): Promise<boolean> {
+    const headers = req?.headers;
+    if (!headers) return false;
+
+    const expectedKey = process.env.INTERNAL_API_KEY?.trim();
+    const rawKey = headers['x-internal-api-key'];
+    const providedKey = Array.isArray(rawKey) ? rawKey[0] : rawKey;
+
+    if (expectedKey && providedKey && typeof providedKey === 'string') {
+      const expectedBuf = Buffer.from(expectedKey);
+      const providedBuf = Buffer.from(providedKey);
+      if (
+        expectedBuf.length === providedBuf.length &&
+        timingSafeEqual(expectedBuf, providedBuf)
+      ) {
+        return true;
+      }
+    }
+
+    const rawAuth = headers.authorization;
+    const authHeader = Array.isArray(rawAuth) ? rawAuth[0] : rawAuth;
+    if (
+      authHeader &&
+      authHeader.startsWith('Bearer ') &&
+      process.env.CLERK_SECRET_KEY
+    ) {
+      try {
+        await verifyToken(authHeader.slice(7), {
+          secretKey: process.env.CLERK_SECRET_KEY,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    return false;
+  }
+
+  private redactQuizAnswers<T extends { questions?: any[] }>(quiz: T): T {
+    if (!quiz || !Array.isArray(quiz.questions)) return quiz;
+    return {
+      ...quiz,
+      questions: quiz.questions.map((question) => ({
+        ...question,
+        options: Array.isArray(question.options)
+          ? question.options.map(({ isCorrect: _isCorrect, ...opt }: any) => opt)
+          : [],
+      })),
+    };
   }
 
   private async buildQuizPayload(
