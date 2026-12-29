@@ -5,6 +5,7 @@ import { DashboardPage } from "@/pages/dashboard/ui/DashboardPage";
 import { CreateQuizPage } from "@/pages/create-quiz/ui/CreateQuizPage";
 import { AdminRoute } from "@/shared/ui/AdminRoute";
 import { CategoriesPage } from "@/pages/categories/ui/CategoriesPage";
+import { BalancePage } from "@/pages/balance/ui/BalancePage";
 
 // Layout principal protegido por Clerk y por Rol
 function RootLayout() {
@@ -35,6 +36,10 @@ export const router = createBrowserRouter([
       {
         path: "categories",
         element: <CategoriesPage />,
+      },
+      {
+        path: "balance",
+        element: <BalancePage />,
       },
       {
         path: "quizzes/new",

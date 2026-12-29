@@ -1,6 +1,6 @@
 import { Link, NavLink } from "react-router-dom";
 import { UserButton } from "@clerk/clerk-react";
-import { PenTool, Library, Settings, LayoutDashboard, Menu, X } from "lucide-react";
+import { PenTool, Library, Settings, LayoutDashboard, Sliders, Menu, X } from "lucide-react";
 import { useAlertStore } from "@/shared/store/useAlertStore";
 import { useState } from "react";
 
@@ -58,6 +58,10 @@ export function Navbar() {
             <Library size={20} />
             Categorías
           </NavLink>
+          <NavLink to="/balance" className={getDesktopNavLinkClass}>
+            <Sliders size={20} />
+            Balance
+          </NavLink>
           <a href="#" onClick={handleFutureFeatureClick} className="flex items-center gap-2 hover:bg-white hover:border-2 hover:border-[var(--color-ink)] px-4 py-2 rounded-xl transition-all border-2 border-transparent">
             <Library size={20} />
             Mis Quizzes
@@ -80,6 +84,10 @@ export function Navbar() {
           <NavLink to="/categories" onClick={() => setIsMenuOpen(false)} className={getMobileNavLinkClass}>
             <Library size={20} />
             Categorías
+          </NavLink>
+          <NavLink to="/balance" onClick={() => setIsMenuOpen(false)} className={getMobileNavLinkClass}>
+            <Sliders size={20} />
+            Balance
           </NavLink>
           <a href="#" onClick={handleFutureFeatureClick} className="flex items-center gap-3 hover:bg-white hover:border-2 hover:border-[var(--color-ink)] px-4 py-3 rounded-xl transition-all border-2 border-transparent">
             <Library size={20} />
