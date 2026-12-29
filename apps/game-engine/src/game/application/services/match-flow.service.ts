@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { DEFAULT_POWER_RECHARGE_ROUNDS } from '@quizpit/contracts';
 import { PowerService } from './power.service';
 import { RoomManagerService } from './room-manager.service';
 import { ScoringEngine } from '@/game/domain/services/ScoringEngine';
@@ -58,12 +59,20 @@ export class MatchFlowService {
     if (!room) return null;
 
     const rechargedPlayers: Player[] = [];
-    const isRechargeRound = (room.currentQuestionIndex + 1) % 5 === 0;
+    const completedRounds = room.currentQuestionIndex + 1;
 
     for (const player of room.players.values()) {
       this.powerService.applyEndQuestionEffects(player);
 
-      if (isRechargeRound && player.powerStatus === 'USED') {
+      const rechargeRounds =
+        room.balanceSnapshot?.powers?.[player.avatarId]?.rechargeRounds ??
+        DEFAULT_POWER_RECHARGE_ROUNDS;
+
+      if (
+        rechargeRounds > 0 &&
+        completedRounds % rechargeRounds === 0 &&
+        player.powerStatus === 'USED'
+      ) {
         player.powerStatus = 'AVAILABLE';
         rechargedPlayers.push(player);
       }

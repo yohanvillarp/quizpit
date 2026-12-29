@@ -118,6 +118,13 @@ export class PowerService {
     }
 
     const avatarId = sourcePlayer.avatarId;
+    const balanceConfig = room.balanceSnapshot?.powers?.[avatarId];
+    if (balanceConfig && !balanceConfig.isEnabled) {
+      throw new BadRequestException(
+        'Este poder está deshabilitado temporalmente por balance',
+      );
+    }
+
     const strategy = this.strategies.get(avatarId);
 
     if (!strategy) {
@@ -239,7 +246,9 @@ export class PowerService {
       }
     }
 
-    // Fox: steal 50% from target (If Fox answers AFTER Target)
+    // Fox: steal configurable ratio from target (If Fox answers AFTER Target)
+    const stealRatio =
+      room.balanceSnapshot?.powers?.fox?.params?.stealRatio ?? 0.5;
     const thiefEffect = player.activeEffects.find((e) =>
       e.startsWith('thief_active_on_'),
     );
@@ -252,7 +261,7 @@ export class PowerService {
           target.lastRoundScore !== undefined &&
           target.lastRoundScore > 0
         ) {
-          const stolen = Math.floor(target.lastRoundScore / 2);
+          const stolen = Math.floor(target.lastRoundScore * stealRatio);
           powerPoints += stolen;
           messages.push(`Robó a ${target.name}`);
           target.lastRoundPowerPoints =
@@ -269,7 +278,7 @@ export class PowerService {
     for (const thief of room.players.values()) {
       if (thief.activeEffects.includes(`thief_active_on_${player.deviceId}`)) {
         if (thief.answered && thief.lastRoundIsCorrect) {
-          const stolen = Math.floor(basePoints / 2);
+          const stolen = Math.floor(basePoints * stealRatio);
           thief.lastRoundPowerPoints =
             (thief.lastRoundPowerPoints || 0) + stolen;
           thief.lastRoundPowerMessage = thief.lastRoundPowerMessage

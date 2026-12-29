@@ -15,9 +15,13 @@ export class OwlPowerStrategy implements IPowerStrategy {
 
     const currentQ = room.questions[room.currentQuestionIndex];
     if (currentQ) {
+      const removedCount =
+        room.balanceSnapshot?.powers?.owl?.params?.removedCount ?? 2;
       const incorrectOptions = currentQ.options.filter((o) => !o.isCorrect);
       const shuffled = [...incorrectOptions].sort(() => 0.5 - Math.random());
-      const removedOptionIds = shuffled.slice(0, 2).map((o) => o.id);
+      const removedOptionIds = shuffled
+        .slice(0, removedCount)
+        .map((o) => o.id);
 
       result.unicastEvents!.push({
         socketId: sourcePlayer.socketId,

@@ -16,16 +16,18 @@ export class DuckPowerStrategy implements IPowerStrategy {
   }
 
   calculatePointsModifier(
-    _room: RoomState,
+    room: RoomState,
     player: Player,
     basePoints: number,
     _timeTakenMs: number,
     isCorrect: boolean,
   ): { powerPoints: number; message?: string } {
     if (player.activeEffects.includes('duck_flow_active') && isCorrect) {
+      const bonusRatio =
+        room.balanceSnapshot?.powers?.duck?.params?.bonusRatio ?? 0.25;
       return {
-        powerPoints: Math.floor(basePoints * 0.25),
-        message: 'Flujo del Pato (+25%)',
+        powerPoints: Math.floor(basePoints * bonusRatio),
+        message: `Flujo del Pato (+${Math.round(bonusRatio * 100)}%)`,
       };
     }
     return { powerPoints: 0 };

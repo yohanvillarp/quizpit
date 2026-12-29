@@ -8,6 +8,8 @@ export class MedusaPowerStrategy implements IPowerStrategy {
 
   activate(room: RoomState, sourcePlayer: Player): PowerResult {
     const unicastEvents: NonNullable<PowerResult['unicastEvents']> = [];
+    const durationMs =
+      room.balanceSnapshot?.powers?.medusa?.params?.durationMs ?? 4000;
     sourcePlayer.activeEffects.push('medusa_abyss_active');
 
     for (const [id, player] of room.players.entries()) {
@@ -16,7 +18,7 @@ export class MedusaPowerStrategy implements IPowerStrategy {
         unicastEvents.push({
           socketId: player.socketId,
           event: WS_SERVER_EVENTS.POWER_BLINDNESS,
-          data: { durationMs: 4000, by: sourcePlayer.name },
+          data: { durationMs, by: sourcePlayer.name },
         });
       }
     }
@@ -30,7 +32,7 @@ export class MedusaPowerStrategy implements IPowerStrategy {
   }
 
   calculatePointsModifier(
-    _room: RoomState,
+    room: RoomState,
     player: Player,
     _basePoints: number,
     _timeTakenMs: number,
@@ -38,9 +40,11 @@ export class MedusaPowerStrategy implements IPowerStrategy {
     maxPoints: number,
   ): { powerPoints: number; message?: string } {
     if (player.activeEffects.includes('medusa_abyss_active') && isCorrect) {
+      const bonusRatio =
+        room.balanceSnapshot?.powers?.medusa?.params?.bonusRatio ?? 0.2;
       return {
-        powerPoints: Math.floor(maxPoints * 0.2),
-        message: 'Destello Abisal (+20%)',
+        powerPoints: Math.floor(maxPoints * bonusRatio),
+        message: `Destello Abisal (+${Math.round(bonusRatio * 100)}%)`,
       };
     }
     return { powerPoints: 0 };

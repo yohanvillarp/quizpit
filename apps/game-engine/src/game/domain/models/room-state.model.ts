@@ -1,4 +1,5 @@
 import type {
+  BalanceSnapshotDto,
   GameModeId,
   GameStatus,
   PowerStatus,
@@ -61,6 +62,7 @@ export interface RoomState {
   maxPlayers: number;
   ipTracker: Map<string, number>;
   isQuizReady: boolean;
+  balanceSnapshot?: BalanceSnapshotDto;
 }
 
 export class RoomAlreadyExistsException extends Error {

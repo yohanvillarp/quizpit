@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, NotFoundException, OnModuleDestroy, Optional } from '@nestjs/common';
 import { Subject } from 'rxjs';
 import { GAME_CONSTANTS } from '@/game/domain/game.constants';
+import { BalanceRegistryService } from '@/game/application/services/balance-registry.service';
 import type { GameModeId } from '@/game/domain/models/game-mode';
 import {
   RoomAlreadyExistsException,
@@ -23,6 +24,10 @@ export class RoomManagerService implements OnModuleDestroy {
     message: string;
   }>();
   public readonly quizReady$ = new Subject<{ roomId: string }>();
+
+  constructor(
+    @Optional() private readonly balanceRegistry?: BalanceRegistryService,
+  ) {}
 
   onModuleDestroy(): void {
     for (const timeoutId of this.roomCreationTimeouts.values()) {
@@ -128,6 +133,7 @@ export class RoomManagerService implements OnModuleDestroy {
       maxPlayers: resolvedMaxPlayers,
       ipTracker: new Map<string, number>(),
       isQuizReady: questions.length > 0,
+      balanceSnapshot: this.balanceRegistry?.getSnapshot(),
     });
 
     this.activeHosts.set(hostId, roomId);

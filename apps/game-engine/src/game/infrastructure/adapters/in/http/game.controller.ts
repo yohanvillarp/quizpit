@@ -27,6 +27,7 @@ import {
   type IQuizCatalogPort,
 } from '@/game/domain/ports/out/quiz-catalog.port';
 import { InternalApiKeyGuard } from '@/game/infrastructure/guards/internal-api-key.guard';
+import { BalanceRegistryService } from '@/game/application/services/balance-registry.service';
 
 @Controller('api/rooms')
 @UseGuards(ThrottlerGuard)
@@ -37,6 +38,7 @@ export class GameController {
     private readonly gameService: GameService,
     @Inject(QUIZ_CATALOG_PORT)
     private readonly quizCatalog: IQuizCatalogPort,
+    private readonly balanceRegistry: BalanceRegistryService,
   ) {}
 
   @Get()
@@ -135,6 +137,18 @@ export class GameController {
         'No se pudo inicializar la partida',
       );
     }
+  }
+
+  @Post('internal/reload-balance')
+  @SkipThrottle()
+  @UseGuards(InternalApiKeyGuard)
+  async reloadBalance() {
+    const snapshot = await this.balanceRegistry.reload();
+    return {
+      success: true,
+      version: snapshot.version,
+      powersCount: Object.keys(snapshot.powers).length,
+    };
   }
 
   @Put(':roomId/quiz')
