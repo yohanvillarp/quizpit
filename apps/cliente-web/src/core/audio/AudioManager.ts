@@ -1,4 +1,4 @@
-import { Howl } from 'howler';
+import { Howl, Howler } from 'howler';
 import { COMMON_SOUNDS, BACKGROUND_MUSIC, getAvatarSoundUrl, getAvatarPowerSoundUrl, UI_SOUNDS } from './audioMap';
 import { usePreloadStore } from '@/shared/store/usePreloadStore';
 
@@ -177,8 +177,7 @@ class AudioManager {
       return;
     }
 
-    // @ts-ignore
-    const soundUrl = UI_SOUNDS[soundId];
+    const soundUrl = UI_SOUNDS[soundId as keyof typeof UI_SOUNDS];
     if (soundUrl) {
       const newSound = new Howl({ src: [soundUrl] });
       newSound.play();

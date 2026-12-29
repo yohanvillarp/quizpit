@@ -79,17 +79,21 @@ export function PlayerCard({
       }}
     >
       {/* Emotes flotantes */}
-      {emotes.map((emote) => (
-        <div 
-          key={emote.id} 
-          className="absolute -top-12 left-1/2 -translate-x-1/2 text-4xl z-50 pointer-events-none animate-float-up"
-          style={{ 
-            left: `calc(50% + ${(Math.random() - 0.5) * 40}px)` 
-          }}
-        >
-          {emote.payload}
-        </div>
-      ))}
+      {emotes.map((emote, idx) => {
+        const seed = emote.id.charCodeAt(emote.id.length - 1) + idx;
+        const offsetPx = ((seed % 9) - 4) * 5;
+        return (
+          <div
+            key={emote.id}
+            className="absolute -top-12 left-1/2 -translate-x-1/2 text-4xl z-50 pointer-events-none animate-float-up"
+            style={{
+              left: `calc(50% + ${offsetPx}px)`,
+            }}
+          >
+            {emote.payload}
+          </div>
+        );
+      })}
 
       {/* Selector Flotante de Avatar */}
       {isMe && showPicker && (

@@ -24,7 +24,7 @@ export function HomePage() {
     let mounted = true;
 
     // Check for active room
-    let deviceId = localStorage.getItem('quizsync_device_id');
+    const deviceId = localStorage.getItem('quizsync_device_id');
     if (deviceId) {
       engineClient.get(`/rooms/active-host/${deviceId}`)
         .then(res => {
