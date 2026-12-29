@@ -1,30 +1,41 @@
-import type { IPowerStrategy } from '../../../domain/powers/power.strategy';
-import type { RoomState, Player } from '../../services/game.service';
-import type { PowerResult, PowerActivationPayload } from '../../services/power.service';
+import { WS_SERVER_EVENTS } from '@quizpit/contracts';
+import type { IPowerStrategy } from '@/game/domain/powers/power.strategy';
+import type { RoomState, Player } from '@/game/application/services/game.service';
+import type {
+  PowerResult,
+  PowerActivationPayload,
+} from '@/game/application/services/power.service';
 
 export class DragonPowerStrategy implements IPowerStrategy {
   readonly avatarId = 'dragon';
 
-  activate(room: RoomState, sourcePlayer: Player, targetPlayer?: Player, payload?: PowerActivationPayload): PowerResult {
+  activate(
+    room: RoomState,
+    sourcePlayer: Player,
+    _targetPlayer?: Player,
+    _payload?: PowerActivationPayload,
+  ): PowerResult {
     const currentQ = room.questions[room.currentQuestionIndex];
-    const unicastEvents: PowerResult['unicastEvents'] = [];
+    const unicastEvents: NonNullable<PowerResult['unicastEvents']> = [];
 
     if (currentQ) {
-      // Find incorrect options
-      const incorrectOptions = currentQ.options.filter(o => !o.isCorrect);
-      
+      const incorrectOptions = currentQ.options.filter((o) => !o.isCorrect);
+
       for (const [id, p] of room.players.entries()) {
         if (id !== sourcePlayer.deviceId) {
-          // Select a random incorrect option to burn for this player
-          const burnedOption = incorrectOptions[Math.floor(Math.random() * incorrectOptions.length)];
-          
           p.activeEffects.push('scorched_earth_active');
-          
-          unicastEvents.push({
-            socketId: p.socketId,
-            event: 'power_scorched_earth',
-            data: { burnedOptionId: burnedOption.id, by: sourcePlayer.name }
-          });
+
+          if (incorrectOptions.length > 0 && p.socketId) {
+            const burnedOption =
+              incorrectOptions[
+                Math.floor(Math.random() * incorrectOptions.length)
+              ];
+            unicastEvents.push({
+              socketId: p.socketId,
+              event: WS_SERVER_EVENTS.POWER_SCORCHED_EARTH,
+              data: { burnedOptionId: burnedOption.id, by: sourcePlayer.name },
+            });
+          }
         }
       }
     }
@@ -32,14 +43,23 @@ export class DragonPowerStrategy implements IPowerStrategy {
     return {
       success: true,
       message: '¡Tierra Calcinada activada!',
-      unicastEvents
+      unicastEvents,
     };
   }
 
-  calculatePointsModifier(room: RoomState, player: Player, basePoints: number, timeTakenMs: number, isCorrect: boolean, maxPoints: number) {
+  calculatePointsModifier(
+    _room: RoomState,
+    player: Player,
+    _basePoints: number,
+    _timeTakenMs: number,
+    isCorrect: boolean,
+    maxPoints: number,
+  ) {
     if (player.activeEffects.includes('scorched_earth_active') && !isCorrect) {
-      // Dragon punishment: lose extra points on wrong answer
-      return { powerPoints: -Math.floor(maxPoints * 0.5), message: 'Quemado por el Dragón' };
+      return {
+        powerPoints: -Math.floor(maxPoints * 0.5),
+        message: 'Quemado por el Dragón',
+      };
     }
     return { powerPoints: 0 };
   }

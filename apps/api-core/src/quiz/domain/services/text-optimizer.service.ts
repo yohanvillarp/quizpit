@@ -12,7 +12,7 @@ export class TextOptimizerService {
     let cleanText = rawText;
 
     // 1. Eliminar caracteres no imprimibles (manteniendo letras, números, puntuación básica)
-    // Se usa una regex genérica para quitar basura de control (ASCII 0-31, excluyendo tabulador y saltos)
+    // eslint-disable-next-line no-control-regex
     cleanText = cleanText.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
 
     // 2. Comprimir múltiples saltos de línea (3 o más) en solo 2 saltos (para mantener estructura de párrafos)

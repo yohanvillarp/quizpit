@@ -122,7 +122,7 @@ export function bindGameSocketListeners(set: StoreSet, get: StoreGet): void {
   );
 
   socketClient.on(
-    'power_activated',
+    WS_SERVER_EVENTS.POWER_ACTIVATED,
     (data: { sourceId: string; avatarId: string; targetId?: string }) => {
       const ts = Date.now();
       set((state) => ({
@@ -139,7 +139,7 @@ export function bindGameSocketListeners(set: StoreSet, get: StoreGet): void {
   );
 
   socketClient.on(
-    'power_fifty_fifty',
+    WS_SERVER_EVENTS.POWER_FIFTY_FIFTY,
     (data: { removedOptionIds: string[] }) => {
       set({ removedOptionIds: data.removedOptionIds });
     },
@@ -153,7 +153,7 @@ export function bindGameSocketListeners(set: StoreSet, get: StoreGet): void {
   );
 
   socketClient.on(
-    'power_scorched_earth',
+    WS_SERVER_EVENTS.POWER_SCORCHED_EARTH,
     (data: { burnedOptionId: string }) => {
       set((state) => ({
         burnedOptionIds: [...state.burnedOptionIds, data.burnedOptionId],
@@ -161,14 +161,14 @@ export function bindGameSocketListeners(set: StoreSet, get: StoreGet): void {
     },
   );
 
-  socketClient.on('power_blindness', (data: { durationMs: number }) => {
+  socketClient.on(WS_SERVER_EVENTS.POWER_BLINDNESS, (data: { durationMs: number }) => {
     set({ isBlind: true });
     setTimeout(() => {
       set({ isBlind: false });
     }, data.durationMs || 4000);
   });
 
-  socketClient.on('power_illusion_shuffle', () => {
+  socketClient.on(WS_SERVER_EVENTS.POWER_ILLUSION_SHUFFLE, () => {
     set((state) => {
       const numOptions = state.currentQuestion?.options?.length || 4;
       const arr = Array.from({ length: numOptions }, (_, i) => i);
@@ -210,7 +210,7 @@ export function bindGameSocketListeners(set: StoreSet, get: StoreGet): void {
     set({ powerJustRecharged: true });
   });
 
-  socketClient.on('power_silenced', () => {
+  socketClient.on(WS_SERVER_EVENTS.POWER_SILENCED, () => {
     set((state) => {
       const myDeviceId = localStorage.getItem('quizsync_device_id') || '';
       return {
@@ -229,7 +229,7 @@ export function bindGameSocketListeners(set: StoreSet, get: StoreGet): void {
     });
   });
 
-  socketClient.on('power_restored', () => {
+  socketClient.on(WS_SERVER_EVENTS.POWER_RESTORED, () => {
     set((state) => {
       const myDeviceId = localStorage.getItem('quizsync_device_id') || '';
       return {

@@ -1,21 +1,22 @@
-import type { IPowerStrategy } from '../../../domain/powers/power.strategy';
-import type { RoomState, Player } from '../../services/game.service';
-import type { PowerResult, PowerActivationPayload } from '../../services/power.service';
+import { WS_SERVER_EVENTS } from '@quizpit/contracts';
+import type { IPowerStrategy } from '@/game/domain/powers/power.strategy';
+import type { RoomState, Player } from '@/game/application/services/game.service';
+import type { PowerResult } from '@/game/application/services/power.service';
 
 export class BatPowerStrategy implements IPowerStrategy {
   readonly avatarId = 'bat';
 
-  activate(room: RoomState, sourcePlayer: Player, targetPlayer?: Player, payload?: PowerActivationPayload): PowerResult {
-    const unicastEvents: PowerResult['unicastEvents'] = [];
+  activate(room: RoomState, sourcePlayer: Player): PowerResult {
+    const unicastEvents: NonNullable<PowerResult['unicastEvents']> = [];
 
     for (const [id, p] of room.players.entries()) {
       if (id !== sourcePlayer.deviceId) {
         p.activeEffects.push('bat_blindness_active');
-        
+
         unicastEvents.push({
           socketId: p.socketId,
-          event: 'power_blindness',
-          data: { durationMs: 6000, by: sourcePlayer.name }
+          event: WS_SERVER_EVENTS.POWER_BLINDNESS,
+          data: { durationMs: 6000, by: sourcePlayer.name },
         });
       }
     }
@@ -23,7 +24,7 @@ export class BatPowerStrategy implements IPowerStrategy {
     return {
       success: true,
       message: '¡Ecolocalización activada!',
-      unicastEvents
+      unicastEvents,
     };
   }
 }

@@ -25,7 +25,7 @@ export function AdminRoute({ children }: AdminRouteProps) {
           <h1 className="font-headline font-black text-4xl uppercase">Acceso Denegado</h1>
         </div>
         <p className="font-body text-xl font-bold max-w-md">
-          Tu cuenta no tiene privilegios de Administrador para acceder a QuizSync Studio.
+          Tu cuenta no tiene privilegios de Administrador para acceder a QuizPit Studio.
         </p>
         <button 
           onClick={() => signOut()}

@@ -1,4 +1,5 @@
 import { Link, NavLink } from "react-router-dom";
+import { UserButton } from "@clerk/clerk-react";
 import { PenTool, Library, Settings, LayoutDashboard, Menu, X } from "lucide-react";
 import { useAlertStore } from "@/shared/store/useAlertStore";
 import { useState } from "react";
@@ -36,7 +37,7 @@ export function Navbar() {
           <div className="bg-white border-2 border-[var(--color-ink)] p-2 rounded-lg transform -rotate-3 shadow-[2px_2px_0px_0px_var(--color-ink)]">
             <PenTool size={24} className="text-[var(--color-ink)]" />
           </div>
-          <h1 className="font-headline font-bold text-xl md:text-2xl tracking-tighter uppercase">QuizSync Studio</h1>
+          <h1 className="font-headline font-bold text-xl md:text-2xl tracking-tighter uppercase">QuizPit Studio</h1>
         </Link>
 
         {/* Mobile Menu Button */}
@@ -65,6 +66,7 @@ export function Navbar() {
             <Settings size={20} />
             Configuración
           </button>
+          <UserButton afterSignOutUrl="/" />
         </div>
       </div>
 

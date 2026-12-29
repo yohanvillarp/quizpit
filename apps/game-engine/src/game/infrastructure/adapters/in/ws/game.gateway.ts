@@ -7,7 +7,8 @@ import {
   ConnectedSocket,
   MessageBody,
 } from '@nestjs/websockets';
-import { Inject, Logger } from '@nestjs/common';
+import { Inject, Logger, OnModuleDestroy } from '@nestjs/common';
+import type { Subscription } from 'rxjs';
 import { Server, Socket } from 'socket.io';
 import { WS_CLIENT_EVENTS, WS_SERVER_EVENTS } from '@quizpit/contracts';
 import { GameService } from '@/game/application/services/game.service';
@@ -31,12 +32,16 @@ interface SocketSession {
     credentials: true,
   },
 })
-export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class GameGateway
+  implements OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy
+{
   @WebSocketServer()
   server: Server;
 
   private readonly socketSessions: Map<string, SocketSession> = new Map();
+  private readonly disconnectTimers: Map<string, NodeJS.Timeout> = new Map();
   private readonly lastEmoteTime: Map<string, number> = new Map();
+  private readonly subscriptions: Subscription[] = [];
   private readonly EMOTE_COOLDOWN_MS = 1500;
   private readonly logger = new Logger(GameGateway.name);
 
@@ -47,26 +52,44 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @Inject(QUIZ_CATALOG_PORT)
     private readonly quizCatalog: IQuizCatalogPort,
   ) {
-    this.gameService.roomDestroyed$.subscribe(({ roomId, message }) => {
-      this.matchLoopScheduler.clearRoomTimer(roomId);
-      this.clearRoomSessions(roomId);
-      this.server?.to(roomId).emit(WS_SERVER_EVENTS.ROOM_DESTROYED, {
-        roomId,
-        message,
-      });
-    });
+    this.subscriptions.push(
+      this.gameService.roomDestroyed$.subscribe(({ roomId, message }) => {
+        this.matchLoopScheduler.clearRoomTimer(roomId);
+        this.clearRoomSessions(roomId);
+        this.server?.to(roomId).emit(WS_SERVER_EVENTS.ROOM_DESTROYED, {
+          roomId,
+          message,
+        });
+      }),
+    );
 
-    this.gameService.quizReady$.subscribe(({ roomId }) => {
-      this.server?.to(roomId).emit(WS_SERVER_EVENTS.QUIZ_READY, {});
-      try {
-        const room = this.gameService.getRoom(roomId);
-        this.server
-          ?.to(roomId)
-          .emit(WS_SERVER_EVENTS.ROOM_STATE, sanitizeRoomState(room));
-      } catch {
-        // Room already removed
-      }
-    });
+    this.subscriptions.push(
+      this.gameService.quizReady$.subscribe(({ roomId }) => {
+        this.server?.to(roomId).emit(WS_SERVER_EVENTS.QUIZ_READY, {});
+        try {
+          const room = this.gameService.getRoom(roomId);
+          this.server
+            ?.to(roomId)
+            .emit(WS_SERVER_EVENTS.ROOM_STATE, sanitizeRoomState(room));
+        } catch {
+          // Room already removed
+        }
+      }),
+    );
+  }
+
+  onModuleDestroy(): void {
+    for (const sub of this.subscriptions) {
+      sub.unsubscribe();
+    }
+    this.subscriptions.length = 0;
+
+    for (const timeoutId of this.disconnectTimers.values()) {
+      clearTimeout(timeoutId);
+    }
+    this.disconnectTimers.clear();
+    this.socketSessions.clear();
+    this.lastEmoteTime.clear();
   }
 
   private getSession(
@@ -104,7 +127,14 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       players: sanitizePlayers(room.players.values()),
     });
 
-    setTimeout(() => {
+    const timerKey = `${room.roomId}:${player.deviceId}`;
+    const existingTimer = this.disconnectTimers.get(timerKey);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+
+    const timeoutId = setTimeout(() => {
+      this.disconnectTimers.delete(timerKey);
       const removeResult = this.gameService.removePlayerDefinitively(
         room.roomId,
         player.deviceId,
@@ -114,12 +144,6 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const { room: updatedRoom, destroyed } = removeResult;
       if (destroyed) {
         this.clearRoomSessions(updatedRoom.roomId);
-        this.server
-          .to(updatedRoom.roomId)
-          .emit(WS_SERVER_EVENTS.ROOM_DESTROYED, {
-            roomId: updatedRoom.roomId,
-            message: 'El creador de la sala se ha desconectado.',
-          });
       } else {
         this.server.to(updatedRoom.roomId).emit(WS_SERVER_EVENTS.PLAYER_LEFT, {
           deviceId: player.deviceId,
@@ -127,6 +151,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
         });
       }
     }, 20000);
+    this.disconnectTimers.set(timerKey, timeoutId);
   }
 
   @SubscribeMessage(WS_CLIENT_EVENTS.PING_TIME)
@@ -199,6 +224,13 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const now = Date.now();
       const lastTime = this.lastEmoteTime.get(session.deviceId) || 0;
       if (now - lastTime < this.EMOTE_COOLDOWN_MS) return;
+      if (this.lastEmoteTime.size > 1000) {
+        for (const [key, ts] of this.lastEmoteTime.entries()) {
+          if (now - ts > this.EMOTE_COOLDOWN_MS * 10) {
+            this.lastEmoteTime.delete(key);
+          }
+        }
+      }
       this.lastEmoteTime.set(session.deviceId, now);
 
       try {
@@ -374,10 +406,6 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const { room: updatedRoom, destroyed } = removeResult;
     if (destroyed) {
       this.clearRoomSessions(updatedRoom.roomId);
-      this.server.to(updatedRoom.roomId).emit(WS_SERVER_EVENTS.ROOM_DESTROYED, {
-        roomId: updatedRoom.roomId,
-        message: 'La sala ha sido destruida.',
-      });
     } else {
       this.server.to(updatedRoom.roomId).emit(WS_SERVER_EVENTS.PLAYER_LEFT, {
         deviceId: session.deviceId,

@@ -26,6 +26,12 @@ jobs:
         
       - name: Build with Turborepo
         run: pnpm run build
-        
+
+      - name: Typecheck with Turborepo
+        run: pnpm run typecheck
+
+      - name: Lint with Turborepo
+        run: pnpm run lint
+
       - name: Test with Turborepo
         run: pnpm run test
