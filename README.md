@@ -1,6 +1,6 @@
 # QuizPit
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-blue.svg)](LICENSE)
 
 QuizPit is a real-time multiplayer educational game designed to make studying active, social, and engaging. A host creates a room (from curated quizzes or AI-generated study material) and players join a competitive arena on Web or Android using companion abilities and strategic powers.
 
@@ -66,4 +66,6 @@ This repository is a hybrid monorepo organized around shared TypeScript contract
 - **UI Icons:** Premium icons provided by [Icons8](https://icons8.com).
 
 ## License
-This project is licensed under the [MIT License](LICENSE).
+This project's source code is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) (non-commercial use only, attribution required). Commercial use requires a separate commercial license from the copyright holder.
+
+The QuizPit brand, logo, companion characters, artwork (`.riv`, `.webp`, SVG), and audio assets are **All Rights Reserved**.

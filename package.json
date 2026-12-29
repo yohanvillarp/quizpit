@@ -1,6 +1,7 @@
 {
   "name": "quizpit-monorepo",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "packageManager": "pnpm@9.4.0",
   "scripts": {
     "dev": "turbo run dev",
