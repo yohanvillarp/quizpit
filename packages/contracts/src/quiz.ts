@@ -1,4 +1,5 @@
 import type { PowerType } from './game-status';
+import type { PowerBalanceParams } from './balance';
 
 export interface ApiCoreOption {
   id: string;
@@ -51,4 +52,12 @@ export interface AvatarDto {
   powerType: PowerType | string;
   isMythic: boolean;
   isUnlocked: boolean;
+  superPowerId?: string | null;
+  isEnabled?: boolean;
+  riveUrl?: string | null;
+  thumbnailUrl?: string | null;
+  powerEnabled?: boolean;
+  rechargeRounds?: number;
+  powerParams?: PowerBalanceParams;
+  balanceVersion?: number;
 }
