@@ -20,6 +20,7 @@ export class MatchFlowService {
     );
     if (connectedPlayers.length < 2) return null;
     if (room.status !== 'LOBBY') return null;
+    if (!room.isQuizReady || room.questions.length === 0) return null;
 
     this.roomManager.cancelLobbyIdleTimeout(roomId);
 
@@ -83,6 +84,7 @@ export class MatchFlowService {
     if (room.currentQuestionIndex >= room.questions.length) {
       room.status = 'FINISHED';
       room.currentEndTime = null;
+      this.roomManager.resetLobbyIdleTimeout(roomId);
     } else {
       room.status = 'PREPARING';
       room.currentEndTime = Date.now() + 4000;

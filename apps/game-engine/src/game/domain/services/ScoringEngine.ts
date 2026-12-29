@@ -14,9 +14,9 @@ export class ScoringEngine {
     isCorrect: boolean,
     timeLimitMs: number,
     timeTakenMs: number,
-    maxPoints: number
+    maxPoints: number,
   ): number {
-    if (!isCorrect) return 0;
+    if (!isCorrect || timeLimitMs <= 0) return 0;
     
     // Aseguramos que los valores sean válidos
     const validMaxPoints = Math.max(0, maxPoints);

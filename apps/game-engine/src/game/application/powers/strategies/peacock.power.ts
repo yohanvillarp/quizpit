@@ -1,21 +1,22 @@
-import type { IPowerStrategy } from '../../../domain/powers/power.strategy';
-import type { RoomState, Player } from '../../services/game.service';
-import type { PowerResult, PowerActivationPayload } from '../../services/power.service';
+import { WS_SERVER_EVENTS } from '@quizpit/contracts';
+import type { IPowerStrategy } from '@/game/domain/powers/power.strategy';
+import type { RoomState, Player } from '@/game/application/services/game.service';
+import type { PowerResult } from '@/game/application/services/power.service';
 
 export class PeacockPowerStrategy implements IPowerStrategy {
   readonly avatarId = 'peacock';
 
-  activate(room: RoomState, sourcePlayer: Player, targetPlayer?: Player, payload?: PowerActivationPayload): PowerResult {
-    const unicastEvents: PowerResult['unicastEvents'] = [];
+  activate(room: RoomState, sourcePlayer: Player): PowerResult {
+    const unicastEvents: NonNullable<PowerResult['unicastEvents']> = [];
 
     for (const [id, p] of room.players.entries()) {
       if (id !== sourcePlayer.deviceId) {
         p.activeEffects.push('peacock_illusion_active');
-        
+
         unicastEvents.push({
           socketId: p.socketId,
-          event: 'power_illusion_shuffle',
-          data: { by: sourcePlayer.name }
+          event: WS_SERVER_EVENTS.POWER_ILLUSION_SHUFFLE,
+          data: { by: sourcePlayer.name },
         });
       }
     }
@@ -23,7 +24,7 @@ export class PeacockPowerStrategy implements IPowerStrategy {
     return {
       success: true,
       message: '¡Ilusión activada!',
-      unicastEvents
+      unicastEvents,
     };
   }
 }

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, OnModuleDestroy } from '@nestjs/common';
 import { Subject } from 'rxjs';
 import { GAME_CONSTANTS } from '@/game/domain/game.constants';
 import type { GameModeId } from '@/game/domain/models/game-mode';
@@ -12,7 +12,7 @@ import {
 } from '@/game/domain/models/room-state.model';
 
 @Injectable()
-export class RoomManagerService {
+export class RoomManagerService implements OnModuleDestroy {
   private readonly rooms: Map<string, RoomState> = new Map();
   private readonly activeHosts: Map<string, string> = new Map();
   private readonly roomCreationTimeouts: Map<string, NodeJS.Timeout> = new Map();
@@ -23,6 +23,45 @@ export class RoomManagerService {
     message: string;
   }>();
   public readonly quizReady$ = new Subject<{ roomId: string }>();
+
+  onModuleDestroy(): void {
+    for (const timeoutId of this.roomCreationTimeouts.values()) {
+      clearTimeout(timeoutId);
+    }
+    this.roomCreationTimeouts.clear();
+
+    for (const timeoutId of this.lobbyIdleTimeouts.values()) {
+      clearTimeout(timeoutId);
+    }
+    this.lobbyIdleTimeouts.clear();
+
+    this.roomDestroyed$.complete();
+    this.quizReady$.complete();
+  }
+
+  private generateRoomId(): string {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    for (let attempt = 0; attempt < 20; attempt++) {
+      let candidate = '';
+      for (let i = 0; i < 6; i++) {
+        candidate += alphabet[Math.floor(Math.random() * alphabet.length)];
+      }
+      if (!this.rooms.has(candidate)) {
+        return candidate;
+      }
+    }
+    return `${Date.now().toString(36).slice(-6).toUpperCase()}`;
+  }
+
+  private decrementIpCount(room: RoomState, ipAddress?: string): void {
+    if (!ipAddress) return;
+    const currentIpCount = room.ipTracker.get(ipAddress) || 0;
+    if (currentIpCount <= 1) {
+      room.ipTracker.delete(ipAddress);
+    } else {
+      room.ipTracker.set(ipAddress, currentIpCount - 1);
+    }
+  }
 
   resetLobbyIdleTimeout(roomId: string): void {
     this.cancelLobbyIdleTimeout(roomId);
@@ -69,7 +108,7 @@ export class RoomManagerService {
       this.destroyRoom(existingRoomId);
     }
 
-    const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const roomId = this.generateRoomId();
 
     this.rooms.set(roomId, {
       roomId,
@@ -302,6 +341,7 @@ export class RoomManagerService {
     if (!targetPlayer) return null;
 
     const socketIdToKick = targetPlayer.socketId;
+    this.decrementIpCount(room, targetPlayer.ipAddress);
     room.players.delete(targetId);
     return { room, socketIdToKick };
   }
@@ -318,6 +358,7 @@ export class RoomManagerService {
     if (!targetPlayer) return null;
 
     const socketIdToBan = targetPlayer.socketId;
+    this.decrementIpCount(room, targetPlayer.ipAddress);
     room.players.delete(targetId);
     room.bannedDeviceIds.add(targetId);
     return { room, socketIdToBan };
@@ -366,12 +407,7 @@ export class RoomManagerService {
       if (room.status === 'FINISHED' && !player.isHost) return null;
     }
 
-    if (player.ipAddress) {
-      const currentIpCount = room.ipTracker.get(player.ipAddress) || 0;
-      if (currentIpCount > 0) {
-        room.ipTracker.set(player.ipAddress, currentIpCount - 1);
-      }
-    }
+    this.decrementIpCount(room, player.ipAddress);
 
     room.players.delete(deviceId);
 

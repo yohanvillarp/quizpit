@@ -90,7 +90,7 @@ describe('PowerService', () => {
           success: true,
           message: 'Poder de prueba activado',
         }),
-      } as unknown as IPowerStrategy;
+      };
 
       service.registerStrategy(mockStrategy);
 
