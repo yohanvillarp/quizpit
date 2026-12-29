@@ -33,7 +33,8 @@ fun DuckPremiumAvatar(
         onAvatarClick = onClick
     ) { state ->
 
-        val time by state.infiniteTransition.animateFloat(
+        // Lectura diferida: no usar delegacion 'by' para evitar recomposiciones a 60 FPS
+        val timeState = state.infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 3600f,
             animationSpec = infiniteRepeatable(
@@ -53,7 +54,7 @@ fun DuckPremiumAvatar(
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         val shader = tech.nikelyh.quizpit.feature.familiars.ui.shaders.ShaderCache.getWaterRippleShader()
-                        shader.setFloatUniform("time", time)
+                        shader.setFloatUniform("time", timeState.value)
                         shader.setFloatUniform("resolution", size.width, size.height)
                         renderEffect = RenderEffect
                             .createRuntimeShaderEffect(shader, "contents")
