@@ -10,7 +10,8 @@ const path = require('path');
 // --- Configuracion ---
 const TARGET = process.env.TARGET_URL || 'http://127.0.0.1:3002';
 const TOTAL_USERS = parseInt(process.env.TOTAL_USERS || '1600', 10);
-const RAMP_DURATION_S = 40; // Tiempo total para lanzar todos los usuarios
+const MAX_ERROR_RATE = parseFloat(process.env.MAX_ERROR_RATE || '0.05');
+const RAMP_DURATION_S = parseInt(process.env.RAMP_DURATION_S || '10', 10);
 const OUTPUT_FILE = process.argv[2] || 'artillery-report.json';
 
 // --- Metricas ---
@@ -71,31 +72,36 @@ function runVirtualUser(userId) {
     socket.on('connect', () => {
       clearTimeout(timeout);
 
-      // Paso 1: join_room
-      socket.emit('join_room', {
-        roomId: `stress-${userId % 100}`, // Distribuir en 100 salas
-        name: `StressUser${userId}`,
-        avatarId: 'stress-avatar',
-        deviceId: `stress-device-${userId}`,
-      });
+      const ackTimeout = setTimeout(() => {
+        failAndCleanup('check_room ack timeout (5s)');
+      }, 5000);
 
-      // Paso 2: Esperar 2s, luego enviar respuesta
-      setTimeout(() => {
-        socket.emit('submit_answer', {
+      // Paso 1: verificar respuesta real del gateway con ack
+      socket.emit(
+        'check_room',
+        {
           roomId: `stress-${userId % 100}`,
           deviceId: `stress-device-${userId}`,
-          answerId: 'a1',
-        });
+        },
+        (ack) => {
+          clearTimeout(ackTimeout);
+          if (!ack || typeof ack.exists !== 'boolean') {
+            failAndCleanup('Invalid check_room ack payload');
+            return;
+          }
 
-        // Paso 3: Esperar 2s mas y desconectar
-        setTimeout(() => {
-          const duration = Date.now() - startTime;
-          sessionDurations.push(duration);
-          completed++;
-          socket.disconnect();
-          resolve();
-        }, 2000);
-      }, 2000);
+          // Paso 2: ping_time para medir latencia de ida y vuelta
+          socket.emit('ping_time', { clientTime: Date.now() });
+
+          setTimeout(() => {
+            const duration = Date.now() - startTime;
+            sessionDurations.push(duration);
+            completed++;
+            socket.disconnect();
+            resolve();
+          }, 500);
+        },
+      );
     });
   });
 }
@@ -181,9 +187,11 @@ async function main() {
   }
   console.log(`  Tiempo total: ${totalTime}s`);
   console.log(`  Reporte:      ${OUTPUT_FILE}`);
+  const errorRate = created > 0 ? failed / created : 1;
+  console.log(`  Tasa de error: ${(errorRate * 100).toFixed(2)}% (umbral max: ${(MAX_ERROR_RATE * 100).toFixed(2)}%)`);
   console.log('');
 
-  process.exit(failed === created ? 1 : 0);
+  process.exit(created === 0 || errorRate > MAX_ERROR_RATE ? 1 : 0);
 }
 
 main().catch((err) => {

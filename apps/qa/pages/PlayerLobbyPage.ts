@@ -10,6 +10,11 @@ export class PlayerLobbyPage {
   }
 
   async isWaitingMessageVisible(): Promise<boolean> {
-    return await this.waitingMessage.isVisible();
+    try {
+      await this.waitingMessage.waitFor({ state: 'visible', timeout: 10000 });
+      return true;
+    } catch {
+      return false;
+    }
   }
 }

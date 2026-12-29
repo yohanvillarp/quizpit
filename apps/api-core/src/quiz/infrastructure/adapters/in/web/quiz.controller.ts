@@ -261,7 +261,7 @@ export class QuizController {
           isCorrect: o.isCorrect,
         })),
         timeLimit: q.timeLimit,
-      })) as any,
+      })) as unknown as QuizModel['questions'],
     };
   }
 }
