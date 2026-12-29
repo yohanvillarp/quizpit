@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAchievementsStore } from '@/entities/achievements/model/useAchievementsStore';
+import { useAvatarCatalogStore } from '@/entities/avatar/model/useAvatarCatalogStore';
 import { FoxAvatar, OwlAvatar, BearAvatar, CatAvatar, RabbitAvatar, DogAvatar, GalloAvatar, PeacockAvatar, ChameleonAvatar, BatAvatar, DragonAvatar } from '@/shared/ui/avatars/AvatarIcons';
 import { COMPANIONS_MOCK, type CompanionData } from '../model/companions.mock';
 
@@ -31,8 +32,20 @@ export const getAvatarComponent = (avatarId: string | undefined): ReactNode => {
  * Devuelve los datos completos del compañero (nombre, poder, descripción).
  */
 export const getAvatarData = (avatarId: string | undefined): CompanionData => {
-  const companion = COMPANIONS_MOCK.find(c => c.id === avatarId);
-  return companion || COMPANIONS_MOCK.find(c => c.id === DEFAULT_AVATAR_ID)!;
+  const resolvedId = avatarId || DEFAULT_AVATAR_ID;
+  const base =
+    COMPANIONS_MOCK.find((c) => c.id === resolvedId) ||
+    COMPANIONS_MOCK.find((c) => c.id === DEFAULT_AVATAR_ID)!;
+  const live = useAvatarCatalogStore.getState().avatarsById[resolvedId];
+
+  if (!live) return base;
+
+  return {
+    ...base,
+    name: live.name || base.name,
+    powerName: live.powerName || base.powerName,
+    description: live.powerDescription || base.description,
+  };
 };
 
 /**

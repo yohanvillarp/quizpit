@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@quizpit/contracts": "workspace:*",
+    "@rive-app/react-canvas": "^4.45.0",
     "@tailwindcss/vite": "^4.3.5",
     "axios": "^1.18.0",
     "howler": "^2.2.4",
