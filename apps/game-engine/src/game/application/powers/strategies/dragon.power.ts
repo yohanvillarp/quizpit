@@ -48,7 +48,7 @@ export class DragonPowerStrategy implements IPowerStrategy {
   }
 
   calculatePointsModifier(
-    _room: RoomState,
+    room: RoomState,
     player: Player,
     _basePoints: number,
     _timeTakenMs: number,
@@ -56,8 +56,10 @@ export class DragonPowerStrategy implements IPowerStrategy {
     maxPoints: number,
   ) {
     if (player.activeEffects.includes('scorched_earth_active') && !isCorrect) {
+      const penaltyRatio =
+        room.balanceSnapshot?.powers?.dragon?.params?.penaltyRatio ?? 0.5;
       return {
-        powerPoints: -Math.floor(maxPoints * 0.5),
+        powerPoints: -Math.floor(maxPoints * penaltyRatio),
         message: 'Quemado por el Dragón',
       };
     }

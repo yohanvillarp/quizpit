@@ -8,6 +8,8 @@ export class BatPowerStrategy implements IPowerStrategy {
 
   activate(room: RoomState, sourcePlayer: Player): PowerResult {
     const unicastEvents: NonNullable<PowerResult['unicastEvents']> = [];
+    const durationMs =
+      room.balanceSnapshot?.powers?.bat?.params?.durationMs ?? 6000;
 
     for (const [id, p] of room.players.entries()) {
       if (id !== sourcePlayer.deviceId) {
@@ -16,7 +18,7 @@ export class BatPowerStrategy implements IPowerStrategy {
         unicastEvents.push({
           socketId: p.socketId,
           event: WS_SERVER_EVENTS.POWER_BLINDNESS,
-          data: { durationMs: 6000, by: sourcePlayer.name },
+          data: { durationMs, by: sourcePlayer.name },
         });
       }
     }

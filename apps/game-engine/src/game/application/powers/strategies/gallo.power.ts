@@ -56,7 +56,9 @@ export class GalloPowerStrategy implements IPowerStrategy {
             p.lastRoundPowerMessage = undefined;
           }
 
-          p.activeEffects.push('silenced_by_gallo_2');
+          const silenceRounds =
+            room.balanceSnapshot?.powers?.gallo?.params?.silenceRounds ?? 2;
+          p.activeEffects.push(`silenced_by_gallo_${silenceRounds}`);
           result.unicastEvents!.push({
             socketId: p.socketId,
             event: WS_SERVER_EVENTS.POWER_SILENCED,

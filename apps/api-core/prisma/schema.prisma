@@ -81,13 +81,18 @@ model MatchPlayer {
 }
 
 model SuperPower {
-  id          String   @id
-  name        String
-  description String
-  effectType  String
-  powerType   String   @default("SPECIAL") // OFFENSIVE, DEFENSIVE, TACTICAL, SPECIAL
-  
-  avatars     Avatar[] 
+  id             String   @id
+  name           String
+  description    String
+  effectType     String
+  powerType      String   @default("SPECIAL") // OFFENSIVE, DEFENSIVE, TACTICAL, SPECIAL
+  isEnabled      Boolean  @default(true)
+  rechargeRounds Int      @default(5)
+  params         Json     @default("{}")
+  version        Int      @default(1)
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  avatars        Avatar[]
 }
 
 model Avatar {
@@ -96,10 +101,13 @@ model Avatar {
   phrase       String
   isMythic     Boolean     @default(false)
   isUnlocked   Boolean     @default(true)
-  
+  isEnabled    Boolean     @default(true)
+  riveUrl      String?
+  thumbnailUrl String?
+
   superPowerId String?
   superPower   SuperPower? @relation(fields: [superPowerId], references: [id])
-  
+
   users        User[]
   matchPlayers MatchPlayer[]
 }
