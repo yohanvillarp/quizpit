@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Server } from 'socket.io';
 import { WS_SERVER_EVENTS } from '@quizpit/contracts';
 import { GameService } from '@/game/application/services/game.service';
+import { sanitizePlayers } from '@/game/infrastructure/adapters/in/ws/room-payload.mapper';
 
 @Injectable()
 export class MatchLoopScheduler {
@@ -83,7 +84,7 @@ export class MatchLoopScheduler {
         if (nRoom && nRoom.status === 'FINISHED') {
           server.to(roomId).emit(WS_SERVER_EVENTS.GAME_FINISHED, {
             status: nRoom.status,
-            players: Array.from(nRoom.players.values()).sort(
+            players: sanitizePlayers(nRoom.players.values()).sort(
               (a, b) => b.score - a.score,
             ),
             categoryName: nRoom.categoryName,
@@ -103,7 +104,7 @@ export class MatchLoopScheduler {
     server.to(roomId).emit(WS_SERVER_EVENTS.SHOW_RANKING, {
       status: rRoom.status,
       endTime: rRoom.currentEndTime,
-      players: Array.from(rRoom.players.values()),
+      players: sanitizePlayers(rRoom.players.values()),
     });
 
     for (const p of rechargedPlayers) {
@@ -121,7 +122,7 @@ export class MatchLoopScheduler {
       if (nRoom.status === 'FINISHED') {
         server.to(roomId).emit(WS_SERVER_EVENTS.GAME_FINISHED, {
           status: nRoom.status,
-          players: Array.from(nRoom.players.values()).sort(
+          players: sanitizePlayers(nRoom.players.values()).sort(
             (a, b) => b.score - a.score,
           ),
           categoryName: nRoom.categoryName,
@@ -131,7 +132,7 @@ export class MatchLoopScheduler {
           status: nRoom.status,
           endTime: nRoom.currentEndTime,
           currentQuestionIndex: nRoom.currentQuestionIndex,
-          players: Array.from(nRoom.players.values()),
+          players: sanitizePlayers(nRoom.players.values()),
         });
         this.runGameLoop(server, roomId);
       }

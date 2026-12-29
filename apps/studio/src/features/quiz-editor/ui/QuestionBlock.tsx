@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import {
   useFieldArray,
+  useWatch,
   Controller,
   type Control,
   type UseFormRegister,
@@ -40,6 +41,11 @@ export function QuestionBlock({
     append: appendOption,
     remove: removeOption,
   } = useFieldArray({
+    control,
+    name: `questions.${qIndex}.options`,
+  });
+
+  const watchedOptions = useWatch({
     control,
     name: `questions.${qIndex}.options`,
   });
@@ -149,14 +155,27 @@ export function QuestionBlock({
               {...register(`questions.${qIndex}.options.${oIndex}.text`)}
               required
               className={`flex-grow border-2 p-2 rounded-lg focus:outline-none ${
-                oIndex === 0 ? 'border-green-600' : 'border-[var(--color-ink)]'
+                watchedOptions?.[oIndex]?.isCorrect
+                  ? 'border-green-600'
+                  : 'border-[var(--color-ink)]'
               }`}
               placeholder={`Opción ${oIndex + 1}`}
             />
             {optionFields.length > 2 && (
               <button
                 type="button"
-                onClick={() => removeOption(oIndex)}
+                onClick={() => {
+                  const wasCorrect = Boolean(
+                    watchedOptions?.[oIndex]?.isCorrect,
+                  );
+                  removeOption(oIndex);
+                  if (wasCorrect) {
+                    setValue(`questions.${qIndex}.options.0.isCorrect`, true, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    });
+                  }
+                }}
                 className="text-red-500 hover:text-red-700"
               >
                 <Trash2 size={18} />

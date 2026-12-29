@@ -33,10 +33,21 @@ export class GeminiQuizGeneratorAdapter implements IAiQuizGeneratorPort {
     return raw;
   }
 
+  private validateModelName(model: string): string {
+    const trimmed = model.trim();
+    if (!/^[a-zA-Z0-9._-]+$/.test(trimmed)) {
+      throw new ConflictException('Modelo de IA invalido.');
+    }
+    return trimmed;
+  }
+
   private shuffleQuestionOptions(questions: any[]): void {
     questions.forEach((q: any) => {
       if (Array.isArray(q.options)) {
-        q.options.sort(() => Math.random() - 0.5);
+        for (let i = q.options.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [q.options[i], q.options[j]] = [q.options[j], q.options[i]];
+        }
       }
     });
   }
@@ -46,11 +57,15 @@ export class GeminiQuizGeneratorAdapter implements IAiQuizGeneratorPort {
     selectedModel: string,
   ): Promise<string> {
     const apiKey = this.getApiKey();
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${apiKey}`;
+    const safeModel = this.validateModelName(selectedModel);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${safeModel}:generateContent`;
 
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { responseMimeType: 'application/json' },
@@ -71,7 +86,12 @@ export class GeminiQuizGeneratorAdapter implements IAiQuizGeneratorPort {
     const apiKey = this.getApiKey();
     try {
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`,
+        'https://generativelanguage.googleapis.com/v1beta/models',
+        {
+          headers: {
+            'x-goog-api-key': apiKey,
+          },
+        },
       );
       const data = await response.json();
       if (!response.ok) {
@@ -328,7 +348,11 @@ El orden de las opciones debe ser SIEMPRE el mismo en el JSON (la correcta de pr
         jsonStr += chunk.text || '';
       }
 
-      return JSON.parse(this.stripMarkdownFences(jsonStr));
+      const parsed = JSON.parse(this.stripMarkdownFences(jsonStr));
+      if (parsed && Array.isArray(parsed.questions)) {
+        this.shuffleQuestionOptions(parsed.questions);
+      }
+      return parsed;
     } catch (error: any) {
       this.logger.error('Error procesando PDF o con Gemini', error);
       throw error;

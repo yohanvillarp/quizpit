@@ -18,7 +18,13 @@ export class HttpQuizCatalogAdapter implements IQuizCatalogPort {
         ? `${apiCoreUrl}/quizzes?categoryId=${query.categoryId}`
         : `${apiCoreUrl}/quizzes`;
 
-    const res = await fetch(fetchUrl);
+    const internalApiKey = process.env.INTERNAL_API_KEY?.trim();
+    const res = await fetch(
+      fetchUrl,
+      internalApiKey
+        ? { headers: { 'x-internal-api-key': internalApiKey } }
+        : undefined,
+    );
     if (!res.ok) {
       throw new Error('Error al conectar con ApiCore');
     }

@@ -11,7 +11,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
     }]),
     LoggerModule.forRoot({
       pinoHttp: {
-        name: 'GAME-ENGINE 🟠',
+        name: 'GAME-ENGINE',
         level: process.env.NODE_ENV !== 'production' ? 'debug' : 'info',
         transport: process.env.NODE_ENV !== 'production' ? { 
           target: 'pino-pretty', 

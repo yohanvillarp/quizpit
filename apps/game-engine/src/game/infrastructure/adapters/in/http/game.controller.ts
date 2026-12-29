@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Body,
+  BadRequestException,
   InternalServerErrorException,
   Get,
   HttpException,
@@ -14,7 +15,7 @@ import {
   Put,
   Inject,
 } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   GameService,
   Question,
@@ -25,6 +26,7 @@ import {
   QUIZ_CATALOG_PORT,
   type IQuizCatalogPort,
 } from '@/game/domain/ports/out/quiz-catalog.port';
+import { InternalApiKeyGuard } from '@/game/infrastructure/guards/internal-api-key.guard';
 
 @Controller('api/rooms')
 @UseGuards(ThrottlerGuard)
@@ -83,6 +85,15 @@ export class GameController {
       questionCount?: number;
     },
   ) {
+    if (!payload?.hostId || typeof payload.hostId !== 'string') {
+      throw new BadRequestException('hostId es requerido');
+    }
+
+    const boundedMaxPlayers = Math.min(
+      50,
+      Math.max(2, Number(payload.maxPlayers) || 10),
+    );
+
     try {
       const selection = await this.quizCatalog.fetchQuestionsForRoom({
         categoryId: payload.categoryId,
@@ -91,7 +102,7 @@ export class GameController {
       });
 
       const roomId = this.gameService.createRoom(
-        payload.categoryId || 'random',
+        payload.quizId || payload.categoryId || 'random',
         selection.roomTitle,
         selection.quizDescription,
         selection.categoryName,
@@ -100,7 +111,7 @@ export class GameController {
         payload.hostId,
         selection.questions,
         payload.force,
-        payload.maxPlayers || 10,
+        boundedMaxPlayers,
       );
 
       return { roomId, status: 'success' };
@@ -127,10 +138,15 @@ export class GameController {
   }
 
   @Put(':roomId/quiz')
+  @SkipThrottle()
+  @UseGuards(InternalApiKeyGuard)
   async updateRoomQuiz(
     @Param('roomId') roomId: string,
     @Body() payload: { questions: Question[] },
   ) {
+    if (!payload || !Array.isArray(payload.questions) || payload.questions.length === 0) {
+      throw new BadRequestException('questions debe ser un arreglo no vacio');
+    }
     try {
       this.gameService.updateRoomQuiz(roomId, payload.questions);
       return { success: true };

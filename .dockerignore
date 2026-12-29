@@ -1,0 +1,16 @@
+.git
+.github
+.husky
+.turbo
+**/node_modules
+**/dist
+**/coverage
+**/playwright-report
+**/test-results
+apps/cliente-mobile
+apps/qa
+.env
+**/.env
+*.log
+npm-debug.log*
+pnpm-debug.log*

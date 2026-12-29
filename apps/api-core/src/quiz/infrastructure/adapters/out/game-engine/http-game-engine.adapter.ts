@@ -12,6 +12,17 @@ export class HttpGameEngineAdapter implements IGameEnginePort {
   private readonly gameEngineUrl =
     process.env.GAME_ENGINE_URL || 'http://localhost:3002/api';
 
+  private buildHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    const internalApiKey = process.env.INTERNAL_API_KEY?.trim();
+    if (internalApiKey) {
+      headers['x-internal-api-key'] = internalApiKey;
+    }
+    return headers;
+  }
+
   async createRoom(request: CreateRoomRequest): Promise<CreateRoomResponse> {
     try {
       const payload = {
@@ -29,9 +40,7 @@ export class HttpGameEngineAdapter implements IGameEnginePort {
 
       const response = await fetch(`${this.gameEngineUrl}/rooms`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: this.buildHeaders(),
         body: JSON.stringify(payload),
       });
 
@@ -63,7 +72,7 @@ export class HttpGameEngineAdapter implements IGameEnginePort {
       `${this.gameEngineUrl}/rooms/${roomId}/quiz`,
       {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.buildHeaders(),
         body: JSON.stringify({ questions }),
       },
     );

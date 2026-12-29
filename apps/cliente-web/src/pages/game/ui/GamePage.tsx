@@ -21,7 +21,7 @@ export const GamePage: React.FC = () => {
   const navigate = useNavigate();
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
 
-  const { players, gameStatus, gameModeId, currentQuestion, endTime, submitAnswer, connect, isConnected, removedOptionIds, thiefSuggestedAnswerId, isBlind, burnedOptionIds, shuffledOptionIndices, disconnect } = useGameStore();
+  const { players, gameStatus, gameModeId, currentQuestion, currentQuestionIndex, endTime, submitAnswer, connect, isConnected, removedOptionIds, thiefSuggestedAnswerId, isBlind, burnedOptionIds, shuffledOptionIndices, disconnect, destroyRoom } = useGameStore();
 
   const myPlayer = players.find(p => p.deviceId === localStorage.getItem('quizsync_device_id'));
   const isMe = (p: any) => p.deviceId === localStorage.getItem('quizsync_device_id');
@@ -164,21 +164,19 @@ export const GamePage: React.FC = () => {
               const confirmed = await showConfirm(msg, "¿Abandonar partida?");
               if (confirmed) {
                 if (isHost) {
-                  // asumiendo que el host desconecta y el servidor limpia la sala
-                  disconnect();
-                } else {
-                  disconnect();
+                  destroyRoom();
                 }
+                disconnect();
                 navigate('/');
               }
             }}
           >
             <Pencil className="text-primary animate-bounce hidden sm:block" size={32} />
             <div className="text-2xl sm:text-3xl font-headline font-extrabold tracking-tight text-primary hidden sm:block">
-              QuizSync
+              QuizPit
             </div>
             <div className="text-2xl font-headline font-extrabold tracking-tight text-primary sm:hidden">
-              QS
+              QP
             </div>
           </div>
           
@@ -240,7 +238,7 @@ export const GamePage: React.FC = () => {
                   <p className="font-body text-xl opacity-80">Un murciélago te ha dejado a oscuras...</p>
                 </div>
               ) : (
-                <QuestionCard question={currentQuestion.text} roundNumber={1} />
+                <QuestionCard question={currentQuestion.text} roundNumber={currentQuestionIndex + 1} />
               )}
               
               <section className="grid grid-cols-1 md:grid-cols-2 gap-10 w-full max-w-5xl mb-8">

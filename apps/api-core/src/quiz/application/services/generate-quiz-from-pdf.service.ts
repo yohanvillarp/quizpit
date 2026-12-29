@@ -57,6 +57,14 @@ export class GenerateQuizFromPdfService {
       name: 'Guest User',
     });
 
+    await this.categoryRepository.upsert(
+      new CategoryModel(
+        'random',
+        'Categoria Aleatoria',
+        'Categoria temporal para quizzes generados por IA',
+      ),
+    );
+
     const pendingQuiz = await this.quizRepository.createQuiz({
       title: 'Generando Quiz...',
       description: 'Generando con IA',

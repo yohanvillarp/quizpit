@@ -44,8 +44,9 @@ jobs:
       DATABASE_URL: "postgresql://admin:password@localhost:5432/quizpit_db?schema=public"
       API_CORE_URL: "http://localhost:3000/api"
       GAME_ENGINE_URL: "http://localhost:3002/api"
+      INTERNAL_API_KEY: "ci-internal-quizpit-secret"
       VITE_API_URL: "http://localhost:3000/api"
-      VITE_ENGINE_URL: "http://localhost:3002"
+      VITE_ENGINE_URL: "http://localhost:3002/api"
       VITE_ENGINE_WS_URL: "http://localhost:3002"
 
     steps:

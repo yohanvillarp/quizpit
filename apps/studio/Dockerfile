@@ -16,11 +16,14 @@ COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 RUN pnpm install --frozen-lockfile
 
 COPY --from=builder /app/out/full/ .
+ARG VITE_API_URL="http://localhost:3000/api"
+ARG VITE_CLERK_PUBLISHABLE_KEY=""
+ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_CLERK_PUBLISHABLE_KEY=$VITE_CLERK_PUBLISHABLE_KEY
 RUN pnpm turbo run build --filter=studio...
 
-# Runner stage usando Nginx para servir archivos estáticos
 FROM nginx:alpine AS runner
-# Copia la salida del build al directorio de nginx
+COPY --from=installer /app/apps/studio/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=installer /app/apps/studio/dist /usr/share/nginx/html
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

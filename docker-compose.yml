@@ -46,6 +46,8 @@ services:
       - PORT=3000
       - DATABASE_URL=postgresql://admin:password@postgres:5432/quizpit_db?schema=public
       - GAME_ENGINE_URL=http://game-engine:3002/api
+      - INTERNAL_API_KEY=${INTERNAL_API_KEY:-dev-internal-quizpit-secret}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174,http://localhost:8080,http://localhost:8081}
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,6 +63,8 @@ services:
       - NODE_ENV=development
       - PORT=3002
       - API_CORE_URL=http://api-core:3000/api
+      - INTERNAL_API_KEY=${INTERNAL_API_KEY:-dev-internal-quizpit-secret}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174,http://localhost:8080,http://localhost:8081}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - REDIS_URL=redis://redis:6379
@@ -77,6 +81,11 @@ services:
     build:
       context: .
       dockerfile: apps/cliente-web/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000/api}
+        VITE_ENGINE_URL: ${VITE_ENGINE_URL:-http://localhost:3002/api}
+        VITE_ENGINE_WS_URL: ${VITE_ENGINE_WS_URL:-http://localhost:3002}
+        VITE_AZURE_BLOB_URL: ${VITE_AZURE_BLOB_URL:-}
     container_name: quizpit-cliente-web
     ports:
       - "8080:80"
@@ -88,6 +97,9 @@ services:
     build:
       context: .
       dockerfile: apps/studio/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000/api}
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:-}
     container_name: quizpit-studio
     ports:
       - "8081:80"

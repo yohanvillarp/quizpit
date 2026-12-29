@@ -60,22 +60,58 @@ export class CreateQuizBody {
   questions?: QuestionDto[];
 }
 
-export interface CreateCategoryBody {
+export class CreateCategoryBody {
+  @IsOptional()
+  @IsString()
   id?: string;
+
+  @IsNotEmpty()
+  @IsString()
   name: string;
+
+  @IsString()
   description: string;
 }
 
-export interface GenerateQuestionsBody {
+export class GenerateQuestionsBody {
+  @IsNotEmpty()
+  @IsString()
   title: string;
+
+  @IsString()
   description: string;
+
+  @IsNotEmpty()
+  @IsString()
   categoryName: string;
+
+  @IsOptional()
+  @IsString()
   model?: string;
 }
 
-export interface GenerateFullQuizBody {
+export class CategorySummaryDto {
+  @IsNotEmpty()
+  @IsString()
+  id: string;
+
+  @IsNotEmpty()
+  @IsString()
+  name: string;
+}
+
+export class GenerateFullQuizBody {
+  @IsNotEmpty()
+  @IsString()
   textContext: string;
-  categories: { id: string; name: string }[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CategorySummaryDto)
+  categories: CategorySummaryDto[];
+
+  @IsOptional()
+  @IsString()
   model?: string;
 }
 
@@ -86,4 +122,5 @@ export interface AuthedRequest {
     firstName?: string;
     lastName?: string;
   };
+  headers?: Record<string, string | string[] | undefined>;
 }

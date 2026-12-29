@@ -70,7 +70,7 @@ export function CreateGamePage() {
   }, [maxAvailableQuestions]);
 
   const handleCreate = async (force: boolean = false) => {
-    if (isCreating) return;
+    if (isCreating && !force) return;
     setIsCreating(true);
     try {
       let deviceId = localStorage.getItem('quizsync_device_id');

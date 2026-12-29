@@ -16,17 +16,26 @@ import {
   QUIZ_CATALOG_PORT,
   type IQuizCatalogPort,
 } from '@/game/domain/ports/out/quiz-catalog.port';
+import { resolveCorsOrigins } from '@/shared/infrastructure/config/cors.config';
 import { MatchLoopScheduler } from './match-loop.scheduler';
+import { sanitizePlayers, sanitizeRoomState } from './room-payload.mapper';
+
+interface SocketSession {
+  roomId: string;
+  deviceId: string;
+}
 
 @WebSocketGateway({
   cors: {
-    origin: '*',
+    origin: resolveCorsOrigins(),
+    credentials: true,
   },
 })
 export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server: Server;
 
+  private readonly socketSessions: Map<string, SocketSession> = new Map();
   private readonly lastEmoteTime: Map<string, number> = new Map();
   private readonly EMOTE_COOLDOWN_MS = 1500;
   private readonly logger = new Logger(GameGateway.name);
@@ -40,6 +49,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {
     this.gameService.roomDestroyed$.subscribe(({ roomId, message }) => {
       this.matchLoopScheduler.clearRoomTimer(roomId);
+      this.clearRoomSessions(roomId);
       this.server?.to(roomId).emit(WS_SERVER_EVENTS.ROOM_DESTROYED, {
         roomId,
         message,
@@ -50,14 +60,31 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.server?.to(roomId).emit(WS_SERVER_EVENTS.QUIZ_READY, {});
       try {
         const room = this.gameService.getRoom(roomId);
-        this.server?.to(roomId).emit(WS_SERVER_EVENTS.ROOM_STATE, {
-          ...room,
-          players: Array.from(room.players.values()),
-        });
+        this.server
+          ?.to(roomId)
+          .emit(WS_SERVER_EVENTS.ROOM_STATE, sanitizeRoomState(room));
       } catch {
         // Room already removed
       }
     });
+  }
+
+  private getSession(
+    client: Socket,
+    expectedRoomId?: string,
+  ): SocketSession | null {
+    const session = this.socketSessions.get(client.id);
+    if (!session) return null;
+    if (expectedRoomId && session.roomId !== expectedRoomId) return null;
+    return session;
+  }
+
+  private clearRoomSessions(roomId: string): void {
+    for (const [socketId, session] of this.socketSessions.entries()) {
+      if (session.roomId === roomId) {
+        this.socketSessions.delete(socketId);
+      }
+    }
   }
 
   handleConnection(client: Socket) {
@@ -66,13 +93,15 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   handleDisconnect(client: Socket) {
     this.logger.log(`Client disconnected: ${client.id}`);
+    this.socketSessions.delete(client.id);
+
     const result = this.gameService.handleDisconnect(client.id);
     if (!result) return;
 
     const { room, player } = result;
     this.server.to(room.roomId).emit(WS_SERVER_EVENTS.PLAYER_UPDATED, {
       roomId: room.roomId,
-      players: Array.from(room.players.values()),
+      players: sanitizePlayers(room.players.values()),
     });
 
     setTimeout(() => {
@@ -84,6 +113,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       const { room: updatedRoom, destroyed } = removeResult;
       if (destroyed) {
+        this.clearRoomSessions(updatedRoom.roomId);
         this.server
           .to(updatedRoom.roomId)
           .emit(WS_SERVER_EVENTS.ROOM_DESTROYED, {
@@ -93,7 +123,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       } else {
         this.server.to(updatedRoom.roomId).emit(WS_SERVER_EVENTS.PLAYER_LEFT, {
           deviceId: player.deviceId,
-          players: Array.from(updatedRoom.players.values()),
+          players: sanitizePlayers(updatedRoom.players.values()),
         });
       }
     }, 20000);
@@ -113,159 +143,200 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage(WS_CLIENT_EVENTS.USE_POWER)
   handleUsePower(
     @MessageBody()
-    payload: { roomId: string; sourceId: string; targetId?: string },
+    payload: { roomId: string; sourceId?: string; targetId?: string },
     @ConnectedSocket() client: Socket,
   ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) {
+      client.emit(WS_SERVER_EVENTS.ERROR, {
+        message: 'Sesion no autorizada para activar poderes.',
+      });
+      return;
+    }
+
     try {
-      const room = this.gameService.getRoom(payload.roomId);
-      const result = this.powerService.activatePower(room, payload);
+      const room = this.gameService.getRoom(session.roomId);
+      const result = this.powerService.activatePower(room, {
+        roomId: session.roomId,
+        sourceId: session.deviceId,
+        targetId: payload?.targetId,
+      });
 
       result.broadcastEvents?.forEach((evt) => {
-        this.server.to(payload.roomId).emit(evt.event, evt.data);
+        this.server.to(session.roomId).emit(evt.event, evt.data);
       });
       result.unicastEvents?.forEach((evt) => {
         this.server.to(evt.socketId).emit(evt.event, evt.data);
       });
 
-      const roomPayload = {
-        ...room,
-        players: Array.from(room.players.values()),
-      };
       this.server
-        .to(payload.roomId)
-        .emit(WS_SERVER_EVENTS.ROOM_STATE, { room: roomPayload });
-    } catch (error: any) {
-      this.logger.error(`Error activating power: ${error.message}`);
-      client.emit(WS_SERVER_EVENTS.ERROR, {
-        message: error.message || 'Error activando el poder',
-      });
+        .to(session.roomId)
+        .emit(WS_SERVER_EVENTS.ROOM_STATE, { room: sanitizeRoomState(room) });
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Error activando el poder';
+      this.logger.error(`Error activating power: ${message}`);
+      client.emit(WS_SERVER_EVENTS.ERROR, { message });
     }
   }
 
   @SubscribeMessage(WS_CLIENT_EVENTS.PLAYER_ACTION)
   handlePlayerAction(
+    @ConnectedSocket() client: Socket,
     @MessageBody()
     payload: {
       roomId: string;
       actionType: string;
-      senderId: string;
+      senderId?: string;
       targetId?: string;
       payload?: string;
     },
   ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) return;
+
     if (payload.actionType === 'emote') {
       const now = Date.now();
-      const lastTime = this.lastEmoteTime.get(payload.senderId) || 0;
+      const lastTime = this.lastEmoteTime.get(session.deviceId) || 0;
       if (now - lastTime < this.EMOTE_COOLDOWN_MS) return;
-      this.lastEmoteTime.set(payload.senderId, now);
+      this.lastEmoteTime.set(session.deviceId, now);
 
       try {
-        const room = this.gameService.getRoom(payload.roomId);
+        const room = this.gameService.getRoom(session.roomId);
         if (room.players.size <= 1) return;
-        const player = room.players.get(payload.senderId);
+        const player = room.players.get(session.deviceId);
         if (player?.emotesMuted) return;
       } catch {
         return;
       }
     }
+
     this.server
-      .to(payload.roomId)
-      .emit(WS_SERVER_EVENTS.PLAYER_ACTION_RECEIVED, payload);
+      .to(session.roomId)
+      .emit(WS_SERVER_EVENTS.PLAYER_ACTION_RECEIVED, {
+        roomId: session.roomId,
+        actionType: payload.actionType,
+        senderId: session.deviceId,
+        targetId: payload.targetId,
+        payload: payload.payload,
+      });
   }
 
   @SubscribeMessage(WS_CLIENT_EVENTS.TOGGLE_EMOTES)
   handleToggleEmotes(
+    @ConnectedSocket() client: Socket,
     @MessageBody()
-    payload: { roomId: string; hostId: string; targetId: string },
+    payload: { roomId: string; hostId?: string; targetId: string },
   ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) return;
+
     const room = this.gameService.toggleEmotesMuted(
-      payload.roomId,
-      payload.hostId,
+      session.roomId,
+      session.deviceId,
       payload.targetId,
     );
     if (room) {
-      this.server.to(payload.roomId).emit(WS_SERVER_EVENTS.PLAYER_UPDATED, {
-        roomId: payload.roomId,
-        players: Array.from(room.players.values()),
+      this.server.to(session.roomId).emit(WS_SERVER_EVENTS.PLAYER_UPDATED, {
+        roomId: session.roomId,
+        players: sanitizePlayers(room.players.values()),
       });
     }
   }
 
   @SubscribeMessage(WS_CLIENT_EVENTS.CHANGE_AVATAR)
   handleChangeAvatar(
+    @ConnectedSocket() client: Socket,
     @MessageBody()
-    payload: { roomId: string; deviceId: string; avatarId: string },
+    payload: { roomId: string; deviceId?: string; avatarId: string },
   ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) return;
+
     const room = this.gameService.updatePlayerAvatar(
-      payload.roomId,
-      payload.deviceId,
+      session.roomId,
+      session.deviceId,
       payload.avatarId,
     );
     if (room) {
-      this.server.to(payload.roomId).emit(WS_SERVER_EVENTS.PLAYER_UPDATED, {
-        roomId: payload.roomId,
-        players: Array.from(room.players.values()),
+      this.server.to(session.roomId).emit(WS_SERVER_EVENTS.PLAYER_UPDATED, {
+        roomId: session.roomId,
+        players: sanitizePlayers(room.players.values()),
       });
     }
   }
 
   @SubscribeMessage(WS_CLIENT_EVENTS.TRANSFER_HOST)
   handleTransferHost(
+    @ConnectedSocket() client: Socket,
     @MessageBody()
-    payload: { roomId: string; currentHostId: string; targetId: string },
+    payload: { roomId: string; currentHostId?: string; targetId: string },
   ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) return;
+
     const room = this.gameService.transferHost(
-      payload.roomId,
-      payload.currentHostId,
+      session.roomId,
+      session.deviceId,
       payload.targetId,
     );
     if (room) {
-      this.server.to(payload.roomId).emit(WS_SERVER_EVENTS.PLAYER_UPDATED, {
-        roomId: payload.roomId,
-        players: Array.from(room.players.values()),
+      this.server.to(session.roomId).emit(WS_SERVER_EVENTS.PLAYER_UPDATED, {
+        roomId: session.roomId,
+        players: sanitizePlayers(room.players.values()),
       });
     }
   }
 
   @SubscribeMessage(WS_CLIENT_EVENTS.KICK_PLAYER)
   handleKickPlayer(
+    @ConnectedSocket() client: Socket,
     @MessageBody()
-    payload: { roomId: string; hostId: string; targetId: string },
+    payload: { roomId: string; hostId?: string; targetId: string },
   ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) return;
+
     const result = this.gameService.kickPlayer(
-      payload.roomId,
-      payload.hostId,
+      session.roomId,
+      session.deviceId,
       payload.targetId,
     );
     if (!result) return;
 
     const { room, socketIdToKick } = result;
+    this.socketSessions.delete(socketIdToKick);
     this.server.to(socketIdToKick).emit(WS_SERVER_EVENTS.YOU_WERE_KICKED);
     this.server.sockets.sockets.get(socketIdToKick)?.disconnect(true);
-    this.server.to(payload.roomId).emit(WS_SERVER_EVENTS.PLAYER_LEFT, {
-      roomId: payload.roomId,
-      players: Array.from(room.players.values()),
+    this.server.to(session.roomId).emit(WS_SERVER_EVENTS.PLAYER_LEFT, {
+      roomId: session.roomId,
+      players: sanitizePlayers(room.players.values()),
     });
   }
 
   @SubscribeMessage(WS_CLIENT_EVENTS.BAN_PLAYER)
   handleBanPlayer(
+    @ConnectedSocket() client: Socket,
     @MessageBody()
-    payload: { roomId: string; hostId: string; targetId: string },
+    payload: { roomId: string; hostId?: string; targetId: string },
   ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) return;
+
     const result = this.gameService.banPlayer(
-      payload.roomId,
-      payload.hostId,
+      session.roomId,
+      session.deviceId,
       payload.targetId,
     );
     if (!result) return;
 
     const { room, socketIdToBan } = result;
+    this.socketSessions.delete(socketIdToBan);
     this.server.to(socketIdToBan).emit(WS_SERVER_EVENTS.YOU_WERE_BANNED);
     this.server.sockets.sockets.get(socketIdToBan)?.disconnect(true);
-    this.server.to(payload.roomId).emit(WS_SERVER_EVENTS.PLAYER_LEFT, {
-      roomId: payload.roomId,
-      players: Array.from(room.players.values()),
+    this.server.to(session.roomId).emit(WS_SERVER_EVENTS.PLAYER_LEFT, {
+      roomId: session.roomId,
+      players: sanitizePlayers(room.players.values()),
     });
   }
 
@@ -286,25 +357,31 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   @SubscribeMessage(WS_CLIENT_EVENTS.LEAVE_ROOM)
   handleLeaveRoom(
-    @MessageBody() payload: { roomId: string; deviceId: string },
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { roomId: string; deviceId?: string },
   ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) return;
+
+    this.socketSessions.delete(client.id);
     const removeResult = this.gameService.removePlayerDefinitively(
-      payload.roomId,
-      payload.deviceId,
+      session.roomId,
+      session.deviceId,
       true,
     );
     if (!removeResult) return;
 
     const { room: updatedRoom, destroyed } = removeResult;
     if (destroyed) {
+      this.clearRoomSessions(updatedRoom.roomId);
       this.server.to(updatedRoom.roomId).emit(WS_SERVER_EVENTS.ROOM_DESTROYED, {
         roomId: updatedRoom.roomId,
         message: 'La sala ha sido destruida.',
       });
     } else {
       this.server.to(updatedRoom.roomId).emit(WS_SERVER_EVENTS.PLAYER_LEFT, {
-        deviceId: payload.deviceId,
-        players: Array.from(updatedRoom.players.values()),
+        deviceId: session.deviceId,
+        players: sanitizePlayers(updatedRoom.players.values()),
       });
     }
   }
@@ -321,7 +398,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
     },
   ) {
     try {
-      if (!payload.deviceId) throw new Error('deviceId requerido');
+      if (!payload?.deviceId) throw new Error('deviceId requerido');
 
       const ipAddress =
         (client.handshake.headers['x-forwarded-for'] as string) ||
@@ -336,14 +413,23 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
         ipAddress,
       );
       const myPlayer = room.players.get(payload.deviceId);
-      client.join(payload.roomId);
+      this.socketSessions.set(client.id, {
+        roomId: payload.roomId,
+        deviceId: payload.deviceId,
+      });
+      void client.join(payload.roomId);
 
       this.server.to(payload.roomId).emit(WS_SERVER_EVENTS.PLAYER_JOINED, {
         roomId: payload.roomId,
-        players: Array.from(room.players.values()),
+        players: sanitizePlayers(room.players.values()),
       });
 
-      let safeQuestion: any = null;
+      let safeQuestion: {
+        id: string;
+        text: string;
+        timeLimit: number;
+        options: Array<{ id: string; text: string }>;
+      } | null = null;
       if (
         room.status === 'QUESTION' &&
         room.questions &&
@@ -370,65 +456,78 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
         endTime: room.currentEndTime,
         currentQuestion: safeQuestion,
       };
-    } catch (error: any) {
-      return { status: 'error', message: error.message };
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'No se pudo unir a la sala';
+      return { status: 'error', message };
     }
   }
 
   @SubscribeMessage(WS_CLIENT_EVENTS.DESTROY_ROOM)
   handleDestroyRoom(
-    @MessageBody() payload: { roomId: string; hostId: string },
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { roomId: string; hostId?: string },
   ) {
-    try {
-      const room = this.gameService.getRoom(payload.roomId);
-      if (room.hostId !== payload.hostId) return;
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) return;
 
-      this.server
-        .to(payload.roomId)
-        .emit(WS_SERVER_EVENTS.ROOM_DESTROYED, {
-          message: 'La sala ha sido cerrada por el Host.',
-        });
-      this.server.socketsLeave(payload.roomId);
-      this.gameService.destroyRoom(payload.roomId);
+    try {
+      const room = this.gameService.getRoom(session.roomId);
+      if (room.hostId !== session.deviceId) return;
+
+      this.clearRoomSessions(session.roomId);
+      this.gameService.destroyRoom(
+        session.roomId,
+        'La sala ha sido cerrada por el Host.',
+      );
+      this.server.socketsLeave(session.roomId);
     } catch {
       // Room already removed
     }
   }
 
   @SubscribeMessage(WS_CLIENT_EVENTS.START_GAME)
-  handleStartGame(@MessageBody() payload: { roomId: string; hostId: string }) {
-    const room = this.gameService.startGame(payload.roomId, payload.hostId);
+  handleStartGame(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { roomId: string; hostId?: string },
+  ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) return;
+
+    const room = this.gameService.startGame(session.roomId, session.deviceId);
     if (!room) return;
 
-    this.server.to(payload.roomId).emit(WS_SERVER_EVENTS.GAME_STARTED, {
+    this.server.to(session.roomId).emit(WS_SERVER_EVENTS.GAME_STARTED, {
       status: room.status,
       endTime: room.currentEndTime,
       currentQuestionIndex: room.currentQuestionIndex,
     });
 
-    this.matchLoopScheduler.runGameLoop(this.server, payload.roomId);
+    this.matchLoopScheduler.runGameLoop(this.server, session.roomId);
   }
 
   @SubscribeMessage(WS_CLIENT_EVENTS.SUBMIT_ANSWER)
   handleSubmitAnswer(
+    @ConnectedSocket() client: Socket,
     @MessageBody()
-    payload: { roomId: string; deviceId: string; answerId: string },
+    payload: { roomId: string; deviceId?: string; answerId: string },
   ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) return { status: 'error', message: 'Sesion no autorizada' };
+
     const result = this.gameService.submitAnswer(
-      payload.roomId,
-      payload.deviceId,
+      session.roomId,
+      session.deviceId,
       payload.answerId,
     );
     if (!result) return { status: 'error' };
 
-    this.server.to(payload.roomId).emit(WS_SERVER_EVENTS.PLAYER_ANSWERED, {
-      deviceId: payload.deviceId,
-      isCorrect: result.isCorrect,
-      points: result.points,
+    this.server.to(session.roomId).emit(WS_SERVER_EVENTS.PLAYER_ANSWERED, {
+      deviceId: session.deviceId,
     });
 
-    this.matchLoopScheduler.expediteQuestionEnd(this.server, payload.roomId);
-    this.notifyAnswerSpies(payload.roomId, payload.deviceId, payload.answerId);
+    this.matchLoopScheduler.expediteQuestionEnd(this.server, session.roomId);
+    this.notifyAnswerSpies(session.roomId, session.deviceId, payload.answerId);
 
     return {
       status: 'success',
@@ -439,28 +538,42 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   @SubscribeMessage(WS_CLIENT_EVENTS.RETURN_TO_LOBBY)
   handleReturnToLobby(
-    @MessageBody() payload: { roomId: string; hostId: string },
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { roomId: string; hostId?: string },
   ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) {
+      return { status: 'error', message: 'No autorizado o sala no encontrada' };
+    }
+
     const room = this.gameService.resetRoomToLobby(
-      payload.roomId,
-      payload.hostId,
+      session.roomId,
+      session.deviceId,
     );
     if (!room) {
       return { status: 'error', message: 'No autorizado o sala no encontrada' };
     }
 
-    this.server.to(payload.roomId).emit(WS_SERVER_EVENTS.ROOM_RESET_TO_LOBBY, {
-      status: room.status,
-      players: Array.from(room.players.values()),
-    });
+    this.server
+      .to(session.roomId)
+      .emit(WS_SERVER_EVENTS.ROOM_RESET_TO_LOBBY, {
+        status: room.status,
+        players: sanitizePlayers(room.players.values()),
+      });
     return { status: 'success' };
   }
 
   @SubscribeMessage(WS_CLIENT_EVENTS.UPDATE_CATEGORY)
   async handleUpdateCategory(
+    @ConnectedSocket() client: Socket,
     @MessageBody()
-    payload: { roomId: string; hostId: string; categoryId: string },
+    payload: { roomId: string; hostId?: string; categoryId: string },
   ) {
+    const session = this.getSession(client, payload?.roomId);
+    if (!session) {
+      return { status: 'error', message: 'No autorizado o sala no encontrada' };
+    }
+
     try {
       const selection = await this.quizCatalog.fetchQuestionsForRoom({
         categoryId: payload.categoryId,
@@ -468,8 +581,8 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       });
 
       const room = this.gameService.updateRoomCategory(
-        payload.roomId,
-        payload.hostId,
+        session.roomId,
+        session.deviceId,
         selection.categoryName,
         selection.questions,
       );
@@ -481,13 +594,17 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
         };
       }
 
-      this.server.to(payload.roomId).emit(WS_SERVER_EVENTS.CATEGORY_UPDATED, {
+      this.server.to(session.roomId).emit(WS_SERVER_EVENTS.CATEGORY_UPDATED, {
         categoryName: room.categoryName,
       });
       return { status: 'success', categoryName: room.categoryName };
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Error actualizando categoria';
       this.logger.error(error);
-      return { status: 'error', message: error.message };
+      return { status: 'error', message };
     }
   }
 
@@ -500,8 +617,12 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const room = this.gameService.getRoom(roomId);
       for (const player of room.players.values()) {
         if (
-          player.activeEffects.includes(`thief_active_on_${answeringDeviceId}`) ||
-          player.activeEffects.includes(`loyalty_active_for_${answeringDeviceId}`)
+          player.activeEffects.includes(
+            `thief_active_on_${answeringDeviceId}`,
+          ) ||
+          player.activeEffects.includes(
+            `loyalty_active_for_${answeringDeviceId}`,
+          )
         ) {
           if (player.socketId) {
             this.server
