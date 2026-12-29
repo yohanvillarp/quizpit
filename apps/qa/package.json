@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "QA Environment for E2E, Accessibility, BDD and Socket.IO Load Testing",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
