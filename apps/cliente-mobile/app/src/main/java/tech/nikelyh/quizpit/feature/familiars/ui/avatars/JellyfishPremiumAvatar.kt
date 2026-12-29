@@ -8,12 +8,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -40,8 +41,8 @@ fun JellyfishPremiumAvatar(
         onAvatarClick = onClick
     ) { state ->
 
-        // 1. Animaciones específicas (Diferidas)
-        val pulseProgress by state.infiniteTransition.animateFloat(
+        // 1. Animaciones específicas (Lectura diferida: sin delegacion 'by' para evitar recomposiciones a 60 FPS)
+        val pulseProgressState = state.infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -51,7 +52,7 @@ fun JellyfishPremiumAvatar(
             label = "JellyfishPulse"
         )
 
-        val time by state.infiniteTransition.animateFloat(
+        val timeState = state.infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 3600f,
             animationSpec = infiniteRepeatable(
@@ -61,6 +62,9 @@ fun JellyfishPremiumAvatar(
             label = "JellyfishShaderTime"
         )
 
+        val tentaclePaths = remember { List(5) { Path() } }
+        val inkColor = MaterialTheme.colorScheme.onBackground
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -68,7 +72,7 @@ fun JellyfishPremiumAvatar(
                 .graphicsLayer {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         val shader = tech.nikelyh.quizpit.feature.familiars.ui.shaders.ShaderCache.getBioluminescenceShader()
-                        shader.setFloatUniform("time", time)
+                        shader.setFloatUniform("time", timeState.value)
                         shader.setFloatUniform("resolution", size.width, size.height)
                         renderEffect = RenderEffect
                             .createRuntimeShaderEffect(shader, "contents")
@@ -81,6 +85,7 @@ fun JellyfishPremiumAvatar(
             Canvas(modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    val pulseProgress = pulseProgressState.value
                     val pulseFactor = if (pulseProgress < 0.3f) {
                         FastOutSlowInEasing.transform(pulseProgress / 0.3f)
                     } else {
@@ -90,6 +95,8 @@ fun JellyfishPremiumAvatar(
                     translationY = (pulseFactor * 10f) + (state.currentTiltY * 0.2f)
                 }
             ) {
+                val pulseProgress = pulseProgressState.value
+                val time = timeState.value
                 val pulseFactor = if (pulseProgress < 0.3f) {
                     FastOutSlowInEasing.transform(pulseProgress / 0.3f)
                 } else {
@@ -106,7 +113,8 @@ fun JellyfishPremiumAvatar(
                     val topY = baseTopY - curveOffset
                     val length = size.width * 0.42f + (pulseFactor * 30f)
 
-                    val path = androidx.compose.ui.graphics.Path()
+                    val path = tentaclePaths[i]
+                    path.reset()
                     path.moveTo(centerX + offsetX, topY)
 
                     val segments = 15
@@ -123,7 +131,7 @@ fun JellyfishPremiumAvatar(
 
                     drawPath(
                         path = path,
-                        color = Color(0xFF1a1f3a),
+                        color = inkColor,
                         style = androidx.compose.ui.graphics.drawscope.Stroke(
                             width = 5f - (abs(relativeIndex) * 0.5f),
                             cap = StrokeCap.Round
@@ -140,6 +148,7 @@ fun JellyfishPremiumAvatar(
                     .fillMaxSize()
                     .padding(16.dp)
                     .graphicsLayer {
+                        val pulseProgress = pulseProgressState.value
                         val pulseFactor = if (pulseProgress < 0.3f) {
                             FastOutSlowInEasing.transform(pulseProgress / 0.3f)
                         } else {

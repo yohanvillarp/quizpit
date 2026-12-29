@@ -11,7 +11,13 @@ data class AvatarDto(
     val effectType: String,
     val powerType: String = "SPECIAL",
     val isMythic: Boolean = false,
-    val isUnlocked: Boolean = true
+    val isUnlocked: Boolean = true,
+    val isEnabled: Boolean = true,
+    val riveUrl: String? = null,
+    val thumbnailUrl: String? = null,
+    val powerEnabled: Boolean = true,
+    val rechargeRounds: Int = 5,
+    val balanceVersion: Int = 1,
 )
 
 interface AvatarApi {

@@ -139,6 +139,10 @@ dependencies {
   implementation("androidx.credentials:credentials-play-services-auth:1.2.2")
   implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
 
-  // Coil para cargar la foto de perfil real
+  // Coil para cargar la foto de perfil real y miniaturas WebP
   implementation("io.coil-kt:coil-compose:2.7.0")
+
+  // Rive runtime nativo acelerado por GPU para avatares y VFX (.riv)
+  implementation("app.rive:rive-android:11.17.2")
+  implementation("androidx.startup:startup-runtime:1.2.0")
 }
